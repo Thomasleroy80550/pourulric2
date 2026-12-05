@@ -115,15 +115,23 @@ const HelpPage: React.FC = () => {
                         Prendre rendez-vous
                       </a>
                     </Button>
-                    <Button variant="outline" className="w-full sm:w-auto">
-                      <Mail className="h-4 w-4 mr-2" />
-                      Envoyer un Email
+                    <Button asChild variant="outline" className="w-full sm:w-auto">
+                      <a href="mailto:contact@hellokeys.fr">
+                        <Mail className="h-4 w-4 mr-2" aria-hidden="true" />
+                        Envoyer un e-mail
+                      </a>
                     </Button>
-                    <Button variant="outline" className="w-full sm:w-auto">
-                      <Phone className="h-4 w-4 mr-2" />
-                      Appeler le Support
+                    <Button asChild variant="outline" className="w-full sm:w-auto">
+                      <a href="tel:+33322319270">
+                        <Phone className="h-4 w-4 mr-2" aria-hidden="true" />
+                        Appeler le support
+                      </a>
                     </Button>
                   </div>
+                  <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                    <span>Courriel : contact@hellokeys.fr</span>
+                    <span>Téléphone : 03 22 31 92 70</span>
+                  </p>
 
                   <div className="pt-4 border-t border-gray-200 dark:border-gray-700 mt-4">
                     <h3 className="text-lg font-semibold mb-2">Meilleurs Horaires pour nous Appeler</h3>

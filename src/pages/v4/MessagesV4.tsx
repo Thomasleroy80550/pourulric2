@@ -5,6 +5,7 @@ import { formatDistanceToNow, parseISO, isValid } from "date-fns";
 import { fr } from "date-fns/locale";
 import V4Layout from "./V4Layout";
 import { Skeleton } from "@/components/ui/skeleton";
+import NewSupportTicketDialog from "@/components/NewSupportTicketDialog";
 import { useV4Tickets } from "./v4-data";
 import { cn } from "@/lib/utils";
 
@@ -19,7 +20,7 @@ export function ticketStatusBadge(status: string): { label: string; className: s
 
 const MessagesV4: React.FC = () => {
   const navigate = useNavigate();
-  const { data: tickets, isLoading } = useV4Tickets();
+  const { data: tickets, isLoading, isError, refetch } = useV4Tickets();
 
   const visible = (tickets ?? []).filter((t) => !t.spam_at && !t.archived_at);
 
@@ -40,6 +41,8 @@ const MessagesV4: React.FC = () => {
           Vos échanges avec l'équipe Hello Keys. Réponse sous 24h ouvrées.
         </p>
 
+        <NewSupportTicketDialog onTicketCreated={() => { void refetch(); }} />
+
         {isLoading && (
           <>
             <Skeleton className="h-20 w-full rounded-2xl" />
@@ -47,14 +50,23 @@ const MessagesV4: React.FC = () => {
           </>
         )}
 
-        {!isLoading && visible.length === 0 && (
+        {isError && (
+          <p role="alert" className="rounded-2xl bg-white p-4 text-sm text-slate-600 shadow-sm">
+            Impossible de charger vos messages.{' '}
+            <button type="button" onClick={() => refetch()} className="font-semibold text-hk-700 underline">
+              Réessayer
+            </button>
+          </p>
+        )}
+
+        {!isLoading && !isError && visible.length === 0 && (
           <div className="rounded-2xl bg-white p-8 text-center shadow-sm">
             <MessageCircle className="mx-auto h-8 w-8 text-slate-300" />
             <p className="mt-2 text-sm text-slate-500">
               Aucun message pour le moment.
             </p>
-            <p className="mt-1 text-xs text-slate-400">
-              Envoyez-nous un email ou appelez-nous, votre demande apparaîtra ici.
+            <p className="mt-1 text-xs text-slate-500">
+              Créez un ticket pour envoyer une demande et suivre les réponses ici.
             </p>
           </div>
         )}

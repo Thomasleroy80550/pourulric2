@@ -7,6 +7,8 @@ import { advanceChannelReviewsSync, startChannelReviewsSync } from './channel-fe
 export interface Review {
   id: string;
   author: string;
+  authorFromBooking: boolean;
+  propertyName: string;
   avatar: string;
   rating: number;
   date: string;
@@ -18,6 +20,7 @@ export interface Review {
 
 interface ChannelReviewRow {
   property_id: string;
+  property_name: string | null;
   agency_id: string;
   environment: string;
   review_id: string;
@@ -25,11 +28,10 @@ interface ChannelReviewRow {
   title: string | null;
   content: string | null;
   reviewer_name: string | null;
+  reviewer_from_booking: boolean;
   rating: number | null;
   rating_scale: number | null;
-  created_label: string | null;
-  payload: Record<string, unknown>;
-  imported_at: string;
+  review_date: string | null;
 }
 
 function normalizeRatingToFive(rating: number | null, ratingScale: number | null): number {
@@ -39,34 +41,25 @@ function normalizeRatingToFive(rating: number | null, ratingScale: number | null
   return Math.round(normalized * 10) / 10;
 }
 
-function payloadDate(payload: Record<string, unknown>): string | null {
-  const value = ['created_at', 'createdAt', 'review_date', 'reviewDate', 'date']
-    .map(key => payload[key])
-    .find(item => typeof item === 'string' && isValid(parseISO(item)));
-  return typeof value === 'string' ? value : null;
-}
-
-function formatReviewDate(value: string | null, fallback: string | null): string {
+export function formatCadenceReviewDate(value: string | null): string {
   if (value) {
     const parsed = parseISO(value);
     if (isValid(parsed)) return format(parsed, 'd MMMM yyyy', { locale: fr });
   }
-  return fallback || '';
+  return 'Date non fournie';
 }
 
 function mapRow(row: ChannelReviewRow): Review {
-  const title = (row.title || '').trim();
-  const text = (row.content || '').trim();
-  const rawDate = payloadDate(row.payload) || row.imported_at;
-
   return {
-    id: `${row.property_id}:${row.review_id}`,
-    author: row.reviewer_name?.trim() || 'Voyageur',
+    id: JSON.stringify([row.property_id, row.agency_id, row.environment, row.review_id]),
+    author: row.reviewer_name || 'Voyageur',
+    authorFromBooking: row.reviewer_from_booking,
+    propertyName: row.property_name || 'Logement non renseigné',
     avatar: '',
     rating: normalizeRatingToFive(row.rating, row.rating_scale),
-    date: formatReviewDate(rawDate, row.created_label),
-    rawDate,
-    comment: [title, text].filter(Boolean).join(' — '),
+    date: formatCadenceReviewDate(row.review_date),
+    rawDate: row.review_date ?? '',
+    comment: [row.title, row.content].filter(Boolean).join('\n'),
     source: row.channel_id || 'CADENCE',
   };
 }
@@ -122,13 +115,17 @@ export async function getReviews(): Promise<Review[]> {
 
   while (true) {
     const { data, error } = await supabase
-      .from('channel_reviews')
-      .select('property_id,agency_id,environment,review_id,channel_id,title,content,reviewer_name,rating,rating_scale,created_label,payload,imported_at')
-      .order('imported_at', { ascending: false })
+      .from('channel_review_display')
+      .select('property_id,property_name,agency_id,environment,review_id,channel_id,title,content,reviewer_name,reviewer_from_booking,rating,rating_scale,review_date')
+      .order('review_date', { ascending: false, nullsFirst: false })
+      .order('property_id')
+      .order('agency_id')
+      .order('environment')
+      .order('review_id')
       .range(from, from + PAGE_SIZE - 1);
 
     if (error) {
-      console.error('Error fetching reviews from channel_reviews:', error);
+      console.error('Error fetching reviews from channel_review_display:', error);
       return allRows.map(mapRow);
     }
 
@@ -139,7 +136,7 @@ export async function getReviews(): Promise<Review[]> {
     from += PAGE_SIZE;
   }
 
-  return allRows.map(mapRow).sort((a, b) => Date.parse(b.rawDate) - Date.parse(a.rawDate));
+  return allRows.map(mapRow);
 }
 
 /** Génère une synthèse des avis via l'Edge Function review-analyzer. */

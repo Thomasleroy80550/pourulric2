@@ -70,7 +70,8 @@ export function useV4Statements() {
 }
 
 export function useV4Reviews() {
-  return useQuery({ queryKey: ["v4-reviews"], queryFn: getReviews });
+  const { session } = useSession();
+  return useQuery({ queryKey: ["v4-reviews", session?.user.id], queryFn: getReviews, enabled: !!session });
 }
 
 export function useV4Notifications() {

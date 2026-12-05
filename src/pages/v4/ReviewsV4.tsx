@@ -69,27 +69,30 @@ const ReviewsV4: React.FC = () => {
               {(reviews ?? []).slice(0, 50).map((r) => (
                 <div key={r.id} className="rounded-2xl bg-white p-4 shadow-sm">
                   <div className="flex items-center gap-3">
-                    <span className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-sm font-bold text-slate-500">
-                      {(r.author || "C").charAt(0)}
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-bold text-slate-500">
+                      {r.author.charAt(0)}
                     </span>
-                    <div className="flex-1">
-                      <p className="text-sm font-semibold text-slate-900">
-                        {r.author}
+                    <div className="min-w-0 flex-1">
+                      <p className="break-words text-sm font-semibold text-slate-900">{r.propertyName}</p>
+                      <p className="break-words text-xs text-slate-600">
+                        {r.author}{r.authorFromBooking && " (réservation)"}
                       </p>
                       <p className="flex items-center gap-1 text-xs text-slate-400">
-                        <Clock className="h-3 w-3" />
+                        <Clock className="h-3 w-3 shrink-0" />
                         {r.date}
                       </p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex shrink-0 items-center gap-2">
                       <ChannelBadge channel={channelFromSource(r.source)} />
                       <span className="text-sm font-bold text-slate-900">
                         {r.rating.toLocaleString("fr-FR")}/5
                       </span>
                     </div>
                   </div>
-                  {r.comment && (
-                    <p className="mt-2 text-sm text-slate-600">{r.comment}</p>
+                  {r.comment ? (
+                    <p className="mt-2 whitespace-pre-wrap break-words text-sm text-slate-600">{r.comment}</p>
+                  ) : (
+                    <p className="mt-2 text-sm italic text-slate-500">Aucun commentaire transmis</p>
                   )}
                 </div>
               ))}

@@ -170,7 +170,8 @@ const ReviewsPage: React.FC = () => {
       const matchesQuery =
         !query ||
         review.comment.toLowerCase().includes(query) ||
-        review.author.toLowerCase().includes(query);
+        review.author.toLowerCase().includes(query) ||
+        review.propertyName.toLowerCase().includes(query);
       return matchesSource && matchesQuery;
     });
 
@@ -443,12 +444,12 @@ const ReviewsPage: React.FC = () => {
           <>
             <Card className="overflow-hidden">
               {/* Table header (desktop) */}
-              <div className="hidden md:grid grid-cols-[minmax(0,220px)_120px_130px_1fr_110px] items-center gap-4 px-4 py-3 bg-muted/50 text-xs font-semibold uppercase tracking-wide text-muted-foreground border-b">
-                <span>Logement</span>
+              <div className="hidden md:grid grid-cols-[minmax(0,220px)_120px_105px_minmax(0,1fr)_125px] items-center gap-4 px-4 py-3 bg-muted/50 text-xs font-semibold uppercase tracking-wide text-muted-foreground border-b">
+                <span>Logement et voyageur</span>
                 <span>Note</span>
                 <span>Plateforme</span>
                 <span>Commentaire</span>
-                <span className="text-right">Date</span>
+                <span className="text-right">Date de l’avis</span>
               </div>
 
               <div className="divide-y divide-border/60">
@@ -463,8 +464,8 @@ const ReviewsPage: React.FC = () => {
                       key={review.id}
                       className="group px-4 py-3.5 transition-colors hover:bg-muted/40"
                     >
-                      <div className="grid grid-cols-1 md:grid-cols-[minmax(0,220px)_120px_130px_1fr_110px] items-start md:items-center gap-2 md:gap-4">
-                        {/* Author */}
+                      <div className="grid grid-cols-1 md:grid-cols-[minmax(0,220px)_120px_105px_minmax(0,1fr)_125px] items-start md:items-center gap-2 md:gap-4">
+                        {/* Property and author */}
                         <div className="flex items-center gap-3 min-w-0">
                           <Avatar className="h-9 w-9 shrink-0 ring-2 ring-background shadow-sm">
                             <AvatarImage src={review.avatar} alt={review.author} />
@@ -472,7 +473,12 @@ const ReviewsPage: React.FC = () => {
                               {initials}
                             </AvatarFallback>
                           </Avatar>
-                          <span className="font-medium truncate">{review.author}</span>
+                          <div className="min-w-0 break-words">
+                            <p className="text-sm font-medium">{review.propertyName}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {review.author}{review.authorFromBooking && ' (réservation)'}
+                            </p>
+                          </div>
                         </div>
 
                         {/* Rating */}
@@ -497,9 +503,10 @@ const ReviewsPage: React.FC = () => {
                             <button
                               onClick={() => toggleExpand(review.id)}
                               className="flex items-start gap-1 text-left text-sm text-foreground/80 w-full group/comment"
+                              aria-expanded={isExpanded}
                             >
                               <span
-                                className={cn('flex-1', !isExpanded && 'line-clamp-1 md:line-clamp-2')}
+                                className={cn('min-w-0 flex-1 whitespace-pre-line break-words', !isExpanded && 'line-clamp-1 md:line-clamp-2')}
                                 dangerouslySetInnerHTML={{ __html: sanitizedComment }}
                               />
                               <ChevronDown
@@ -510,17 +517,17 @@ const ReviewsPage: React.FC = () => {
                               />
                             </button>
                           ) : (
-                            <span className="text-sm text-muted-foreground italic">Pas de commentaire</span>
+                            <span className="text-sm text-muted-foreground italic">Aucun commentaire transmis</span>
                           )}
                         </div>
 
                         {/* Date + actions */}
                         <div className="flex items-center justify-between md:justify-end gap-2 pl-12 md:pl-0">
-                          <span className="text-xs text-muted-foreground whitespace-nowrap">{review.date}</span>
+                          <span className="text-xs text-muted-foreground md:text-right">{review.date}</span>
                           {hasComment && (
                             <button
                               onClick={() => handleTranslate(review.comment)}
-                              className="text-muted-foreground hover:text-foreground transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100"
+                              className="shrink-0 text-muted-foreground hover:text-foreground transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100"
                               title="Traduire l'avis"
                             >
                               <Languages className="h-4 w-4" />

@@ -712,12 +712,12 @@ export async function handleChannelFeatures(
     const offset = offsetValue == null ? 0 : offsetValue;
     if (typeof offset !== "number" || !Number.isInteger(offset) || offset < 0) throw new ChannelFeatureError(400, "offset entier positif requis");
     const { data: reviews, error, count } = await db
-      .from("channel_reviews")
-      .select("review_id,channel_id,title,content,reviewer_name,rating,rating_scale,created_label,imported_at", { count: "exact" })
+      .from("channel_review_display")
+      .select("review_id,channel_id,title,content,reviewer_name,reviewer_from_booking,rating,rating_scale,created_label:review_date,imported_at", { count: "exact" })
       .eq("property_id", assignment.property_id)
       .eq("agency_id", assignment.agency_id)
       .eq("environment", assignment.environment)
-      .order("created_label", { ascending: false, nullsFirst: false })
+      .order("review_date", { ascending: false, nullsFirst: false })
       .order("review_id", { ascending: true })
       .range(offset, offset + limit - 1);
     if (error) throw error;

@@ -13,12 +13,7 @@ import {
   startChannelReviewsSync,
 } from "@/lib/channel-features-api";
 import { ChannelApiError } from "@/lib/owner-channel-api";
-
-function displayReviewDate(value: string | null) {
-  if (!value) return "Date non fournie";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString("fr-FR", { year: "numeric", month: "long", day: "numeric" });
-}
+import { formatCadenceReviewDate } from "@/lib/reviews-api";
 
 export default function ChannelReviewsPanel({ assignmentId }: { assignmentId: string }) {
   const [cache, setCache] = useState<ChannelReviewsCache | null>(null);
@@ -155,12 +150,12 @@ export default function ChannelReviewsPanel({ assignmentId }: { assignmentId: st
                   {review.title && <h3 className="mt-2 font-semibold">{review.title}</h3>}
                 </div>
                 <div className="text-right text-xs text-muted-foreground">
-                  <p>{review.reviewer_name || "Voyageur"}</p>
-                  <p>{displayReviewDate(review.created_label)}</p>
+                  <p>{review.reviewer_name || "Voyageur"}{review.reviewer_from_booking && " (réservation)"}</p>
+                  <p>{formatCadenceReviewDate(review.created_label)}</p>
                 </div>
               </div>
-              {review.content && <p className="mt-3 whitespace-pre-wrap text-sm text-muted-foreground">{review.content}</p>}
-              {!review.content && <p className="mt-3 text-sm italic text-muted-foreground">Avis sans texte transmis par NextPax.</p>}
+              {review.content && <p className="mt-3 whitespace-pre-wrap break-words text-sm text-muted-foreground">{review.content}</p>}
+              {!review.title && !review.content && <p className="mt-3 text-sm italic text-muted-foreground">Aucun commentaire transmis</p>}
             </article>
           ))}
         </div>

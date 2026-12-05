@@ -129,6 +129,7 @@ export interface ChannelReview {
   title: string | null;
   content: string | null;
   reviewer_name: string | null;
+  reviewer_from_booking: boolean;
   rating: number | null;
   rating_scale: number | null;
   created_label: string | null;

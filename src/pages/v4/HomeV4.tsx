@@ -181,8 +181,7 @@ const HomeV4: React.FC = () => {
     news.push({
       key: "review",
       icon: <Star className="h-5 w-5 text-amber-400" />,
-      label: `Nouvel avis ${lastReview.rating}★`,
-      detail: lastReview.propertyName,
+      label: `Nouvel avis ${lastReview.rating}★ · ${lastReview.propertyName}`,
       when: relative(lastReview.rawDate),
       to: "/v4/avis",
     });

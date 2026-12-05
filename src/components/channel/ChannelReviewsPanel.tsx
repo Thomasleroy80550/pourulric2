@@ -13,7 +13,12 @@ import {
   startChannelReviewsSync,
 } from "@/lib/channel-features-api";
 import { ChannelApiError } from "@/lib/owner-channel-api";
-import { formatCadenceReviewDate } from "@/lib/reviews-api";
+import { cadenceReviewSource, formatCadenceReviewDate } from "@/lib/reviews-api";
+
+function platformLabel(channelId: string) {
+  const source = cadenceReviewSource(channelId);
+  return source === "AIRBNB" ? "Airbnb" : source === "BOOKING" ? "Booking.com" : source;
+}
 
 export default function ChannelReviewsPanel({ assignmentId }: { assignmentId: string }) {
   const [cache, setCache] = useState<ChannelReviewsCache | null>(null);
@@ -65,7 +70,7 @@ export default function ChannelReviewsPanel({ assignmentId }: { assignmentId: st
     setError("");
     try {
       let job: ChannelReviewImport = await startChannelReviewsSync(assignmentId, restart);
-      while (mounted.current && assignmentRef.current === assignmentId && job.status === "syncing") {
+      while (mounted.current && assignmentRef.current === assignmentId && job.status === "syncing" && !job.restart_required) {
         setCache(previous => previous ? { ...previous, import: job } : { reviews: [], total_count: 0, next_offset: null, import: job });
         job = await advanceChannelReviewsSync(job.job_id);
       }
@@ -102,7 +107,7 @@ export default function ChannelReviewsPanel({ assignmentId }: { assignmentId: st
             </Button>
             <Button onClick={() => void runImport(false)} disabled={syncing || !!retryAt}>
               {syncing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <UploadCloud className="mr-2 h-4 w-4" />}
-              {importInfo?.status === "syncing" ? "Reprendre l’import" : "Importer tous les avis"}
+              {importInfo?.restart_required ? "Relancer depuis le début" : importInfo?.status === "syncing" ? "Reprendre l’import" : "Importer tous les avis"}
             </Button>
           </div>
         </div>
@@ -132,7 +137,9 @@ export default function ChannelReviewsPanel({ assignmentId }: { assignmentId: st
           </Alert>
         )}
         {importInfo?.status === "syncing" && !syncing && (
-          <Alert><AlertDescription>Un import est en pause. Cliquez sur « Reprendre l’import » : la chaîne de signatures reprend à la page suivante.</AlertDescription></Alert>
+          <Alert><AlertDescription>{importInfo.restart_required
+            ? "Le point de reprise a expiré. Cliquez sur « Relancer depuis le début » : les avis déjà importés seront conservés."
+            : "Un import est en pause. Cliquez sur « Reprendre l’import » pour continuer à la page suivante."}</AlertDescription></Alert>
         )}
         {loading && !cache && <p className="flex items-center text-sm text-muted-foreground"><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Chargement du cache…</p>}
         {cache && !cache.reviews.length && <p className="text-sm text-muted-foreground">Aucun avis importé pour ce logement. Lancez un import complet.</p>}
@@ -145,7 +152,7 @@ export default function ChannelReviewsPanel({ assignmentId }: { assignmentId: st
                     {review.rating != null && (
                       <Badge variant="secondary" className="gap-1"><Star className="h-3 w-3 fill-current" /> {review.rating}{review.rating_scale ? `/${review.rating_scale}` : ""}</Badge>
                     )}
-                    {review.channel_id && <Badge variant="outline">{review.channel_id}</Badge>}
+                    {review.channel_id && <Badge variant="outline">{platformLabel(review.channel_id)}</Badge>}
                   </div>
                   {review.title && <h3 className="mt-2 font-semibold">{review.title}</h3>}
                 </div>

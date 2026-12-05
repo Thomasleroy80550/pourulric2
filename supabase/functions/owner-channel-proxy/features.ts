@@ -459,11 +459,11 @@ function validateReviewsPage(payload: Record<string, unknown>, assignment: Assig
   };
 }
 
-async function markReviewJobError(db: SupabaseClient, jobId: string, message: string, failed: boolean) {
+async function markReviewJobError(db: SupabaseClient, jobId: string, expectedOffset: number, message: string, failed: boolean) {
   const { error } = await db.from("channel_review_import_jobs").update({
     last_error: message.slice(0, 500),
     ...(failed ? { status: "failed", completed_at: new Date().toISOString() } : {}),
-  }).eq("id", jobId);
+  }).eq("id", jobId).eq("status", "syncing").eq("next_offset", expectedOffset);
   if (error) console.error("[owner-channel-proxy] review job error update failed", { jobId, message: error.message });
 }
 
@@ -816,14 +816,18 @@ export async function handleChannelFeatures(
         },
       });
     } catch (error) {
-      if (error instanceof ChannelFeatureError) await markReviewJobError(db, job.id, error.message, false);
+      if (error instanceof ChannelFeatureError) {
+        await markReviewJobError(db, job.id, job.next_offset, error.message, false);
+        const paused = { ...job, last_error: error.message };
+        if (error.status === 409 && reviewPaginationExpired(paused)) return reviewJobResponse(paused);
+      }
       throw error;
     }
     let page: ReturnType<typeof validateReviewsPage>;
     try {
       page = validateReviewsPage(payload, assignment, job.next_offset, job.previous_page_signature);
     } catch (error) {
-      if (error instanceof ChannelFeatureError) await markReviewJobError(db, job.id, error.message, true);
+      if (error instanceof ChannelFeatureError) await markReviewJobError(db, job.id, job.next_offset, error.message, true);
       throw error;
     }
     const { data: recorded, error: recordError } = await db.rpc("record_channel_review_page", {
@@ -840,7 +844,7 @@ export async function handleChannelFeatures(
     if (recordError) throw recordError;
     if (recorded?.status === "stale") return reviewJobResponse(recorded.job);
     if (recorded?.status !== "recorded" || !recorded.job) {
-      await markReviewJobError(db, job.id, "Page d’avis refusée par le contrôle d’intégrité.", true);
+      await markReviewJobError(db, job.id, job.next_offset, "Page d’avis refusée par le contrôle d’intégrité.", true);
       throw new ChannelFeatureError(409, "Page d’avis refusée par le contrôle d’intégrité.");
     }
     return reviewJobResponse(recorded.job);

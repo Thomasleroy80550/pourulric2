@@ -84,7 +84,7 @@ async function getAllSources(): Promise<ReservationSource[]> {
 async function syncSourceReviews(source: ReservationSource): Promise<void> {
   let job = await startChannelReviewsSync(source.id, false, true);
   let guard = 0;
-  while (job.status === 'syncing' && guard < 100) {
+  while (job.status === 'syncing' && !job.restart_required && guard < 100) {
     job = await advanceChannelReviewsSync(job.job_id);
     guard += 1;
   }

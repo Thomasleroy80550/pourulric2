@@ -49,6 +49,12 @@ export function formatCadenceReviewDate(value: string | null): string {
   return 'Date non fournie';
 }
 
+export function cadenceReviewSource(channelId: string | null): string {
+  if (channelId === 'AIR298') return 'AIRBNB';
+  if (channelId === 'BOO142') return 'BOOKING';
+  return channelId || 'CADENCE';
+}
+
 function mapRow(row: ChannelReviewRow): Review {
   return {
     id: JSON.stringify([row.property_id, row.agency_id, row.environment, row.review_id]),
@@ -60,7 +66,7 @@ function mapRow(row: ChannelReviewRow): Review {
     date: formatCadenceReviewDate(row.review_date),
     rawDate: row.review_date ?? '',
     comment: [row.title, row.content].filter(Boolean).join('\n'),
-    source: row.channel_id || 'CADENCE',
+    source: cadenceReviewSource(row.channel_id),
   };
 }
 

@@ -407,6 +407,11 @@ function validatePhoto(value: unknown) {
   return { id: photo.id.toLowerCase(), room: photo.room, phase: photo.phase, created_at: photo.created_at, url: photo.url };
 }
 
+function reviewPaginationExpired(job: Record<string, unknown>): boolean {
+  return job.status === "syncing" && typeof job.next_offset === "number" && job.next_offset > 0 &&
+    typeof job.last_error === "string" && /pagination[^.]*n’est plus à jour[\s\S]*\boffset\s*=\s*0\b/i.test(job.last_error.replaceAll("'", "’"));
+}
+
 function reviewJobResponse(job: Record<string, unknown>) {
   return {
     job_id: job.id,
@@ -417,6 +422,7 @@ function reviewJobResponse(job: Record<string, unknown>) {
     last_error: job.last_error ?? null,
     fetched_at: job.fetched_at ?? null,
     completed_at: job.completed_at ?? null,
+    restart_required: reviewPaginationExpired(job),
   };
 }
 
@@ -756,9 +762,26 @@ export async function handleChannelFeatures(
     } else {
       const { data: pending, error } = await db.from("channel_review_import_jobs").select("*")
         .eq("assignment_id", assignment.id).eq("requested_by", userId).eq("status", "syncing")
+        .eq("property_id", assignment.property_id).eq("agency_id", assignment.agency_id).eq("environment", assignment.environment)
         .order("created_at", { ascending: false }).limit(1).maybeSingle();
       if (error) throw error;
-      if (pending) return reviewJobResponse(pending);
+      if (pending && !reviewPaginationExpired(pending)) return reviewJobResponse(pending);
+      if (pending) {
+        const { data: reset, error: resetError } = await db.from("channel_review_import_jobs").update({
+          next_offset: 0, previous_page_signature: null, seen_signatures: [],
+          page_count: 0, review_count: 0, last_error: null, fetched_at: null,
+        }).eq("id", pending.id).eq("requested_by", userId).eq("status", "syncing")
+          .eq("next_offset", pending.next_offset).eq("last_error", pending.last_error).select("*").maybeSingle();
+        if (resetError) throw resetError;
+        if (reset) {
+          console.info("[owner-channel-proxy] expired review pagination reset", { jobId: reset.id, previousOffset: pending.next_offset });
+          return reviewJobResponse(reset);
+        }
+        const { data: current, error: currentError } = await db.from("channel_review_import_jobs").select("*")
+          .eq("id", pending.id).eq("requested_by", userId).single();
+        if (currentError) throw currentError;
+        return reviewJobResponse(current);
+      }
     }
     const { data: job, error } = await db.from("channel_review_import_jobs").insert({
       assignment_id: assignment.id,

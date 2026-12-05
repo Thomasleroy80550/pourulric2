@@ -144,6 +144,7 @@ export interface ChannelReviewImport {
   last_error: string | null;
   fetched_at: string | null;
   completed_at: string | null;
+  restart_required: boolean;
 }
 export interface ChannelReviewsCache {
   reviews: ChannelReview[];

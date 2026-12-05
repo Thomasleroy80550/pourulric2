@@ -79,7 +79,7 @@ export default function BookingsPage() {
     });
   }, [reservations, filters, currentYear]);
 
-  const months = useMemo(() => groupReservationsByArrival(filteredBookings), [filteredBookings]);
+  const months = useMemo(() => groupReservationsByArrival(filteredBookings, 'descending'), [filteredBookings]);
   const totalAmount = filteredBookings.reduce((sum, booking) => {
     const amount = parseFloat(booking.amount.replace(',', '.').replace(/[^\d.-]/g, ''));
     return sum + (Number.isFinite(amount) ? amount : 0);
@@ -122,7 +122,7 @@ export default function BookingsPage() {
           <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
             <h2 id="booking-list-heading" className="text-lg font-semibold tracking-tight">Liste des séjours</h2>
             <p className="flex items-center gap-1.5 rounded-full border bg-card px-3 py-1 text-xs font-medium text-muted-foreground">
-              <ArrowDownWideNarrow aria-hidden="true" className="h-3.5 w-3.5 text-primary" /> Arrivées · de la plus ancienne à la plus récente
+              <ArrowDownWideNarrow aria-hidden="true" className="h-3.5 w-3.5 text-primary" /> Arrivées les plus récentes en premier
             </p>
           </div>
           {loading ? (

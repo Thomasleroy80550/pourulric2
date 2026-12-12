@@ -7,10 +7,11 @@ import { useSession } from "@/components/SessionContextProvider";
 import { updateProfile } from "@/lib/profile-api";
 import { supabase } from "@/integrations/supabase/client";
 import DevicePinSettings from "@/components/DevicePinSettings";
+import { StripeOnboardingCard } from "@/components/StripeOnboardingCard";
 
 const SettingsV4: React.FC = () => {
   const navigate = useNavigate();
-  const { profile } = useSession();
+  const { profile, session } = useSession();
 
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
@@ -111,6 +112,10 @@ const SettingsV4: React.FC = () => {
             {saving ? "Enregistrement..." : "Enregistrer"}
           </button>
         </div>
+
+        {session && profile?.role === 'user' && !profile.is_banned && !profile.is_contract_terminated && (
+          <StripeOnboardingCard key={session.user.id} userId={session.user.id} />
+        )}
 
         {/* Profil complet */}
         <Link

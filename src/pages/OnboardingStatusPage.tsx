@@ -12,6 +12,7 @@ import { CURRENT_CGUV_VERSION } from '@/lib/constants';
 import OnboardingVisualProgress from '@/components/OnboardingVisualProgress'; // Import the new component
 import { supabase } from '@/integrations/supabase/client';
 import { downloadEstimationPdf } from '@/lib/estimation-pdf';
+import { StripeOnboardingCard } from '@/components/StripeOnboardingCard';
 
 const statusSteps: { status: OnboardingStatus; title: string; description: string; action?: string }[] = [
   { status: 'estimation_sent', title: 'Estimation envoyée', description: 'Nous vous avons envoyé une estimation de revenus. Veuillez la consulter et la valider.' },
@@ -24,7 +25,7 @@ const statusSteps: { status: OnboardingStatus; title: string; description: strin
 ];
 
 const OnboardingStatusPage: React.FC = () => {
-  const { profile: sessionProfile, loading: sessionLoading } = useSession();
+  const { profile: sessionProfile, loading: sessionLoading, session } = useSession();
   const [profile, setProfile] = useState(sessionProfile);
   const [loading, setLoading] = useState(true);
   const [isCguvModalOpen, setIsCguvModalOpen] = useState(false);
@@ -267,6 +268,11 @@ const OnboardingStatusPage: React.FC = () => {
                 )}
               </CardContent>
             </Card>
+            {session && currentStatusIndex >= 2 && profile.role === 'user' && !profile.is_banned && !profile.is_contract_terminated && (
+              <div className="mt-6">
+                <StripeOnboardingCard key={session.user.id} userId={session.user.id} />
+              </div>
+            )}
           </div>
 
           <div>

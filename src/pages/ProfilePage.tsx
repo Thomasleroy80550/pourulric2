@@ -30,6 +30,7 @@ import SharedSpacePanel from '@/components/SharedSpacePanel';
 import AttestationFormDialog from '@/components/AttestationFormDialog';
 import { supabase } from '@/integrations/supabase/client';
 import HelloKeysWallet from '@/components/HelloKeysWallet';
+import { StripeOnboardingCard } from '@/components/StripeOnboardingCard';
 
 // Bouton discret pour accéder au dashboard Netatmo
 function HiddenNetatmoDashboardButton() {
@@ -407,8 +408,11 @@ const ProfilePage: React.FC = () => {
             </Card>
           </TabsContent>
 
-          <TabsContent value="payment-preferences" className="flex-1">
-            <Card className="w-full mb-6">
+          <TabsContent value="payment-preferences" className="min-w-0 flex-1 space-y-6">
+            {session && userProfile?.role === 'user' && !userProfile.is_banned && !userProfile.is_contract_terminated && (
+              <StripeOnboardingCard key={session.user.id} userId={session.user.id} />
+            )}
+            <Card className="w-full">
               <CardHeader>
                 <CardTitle className="text-lg sm:text-xl flex items-center gap-2"><Banknote /> Paiement Airbnb/Booking.com</CardTitle>
                 <CardDescription>Les renseignements fournis ci-dessous seront utilisés afin de vous envoyer les fonds pour vos réservations via Airbnb et Booking.com.</CardDescription>

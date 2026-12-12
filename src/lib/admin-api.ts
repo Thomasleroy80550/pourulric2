@@ -1185,25 +1185,6 @@ export async function getStripeAccount(accountId: string): Promise<StripeAccount
 }
 
 /**
- * Creates a new Stripe connected account for a user. Admin only.
- * @param email The user's email.
- * @param country The user's country code (e.g., 'FR', 'US').
- * @returns A promise that resolves to the created StripeAccount object.
- */
-export async function createStripeAccount(email: string, country: string): Promise<StripeAccount> {
-  const { data, error } = await supabase.functions.invoke('create-stripe-account', {
-    body: { email, country },
-  });
-
-  if (error) {
-    console.error('Error creating Stripe account:', error);
-    throw new Error(`Erreur lors de la création du compte Stripe : ${error.message}`);
-  }
-
-  return data;
-}
-
-/**
  * Fetches Stripe transfers, optionally filtered by connected account. Admin only.
  * @param accountId Optional Stripe account ID to filter transfers by destination account.
  * @returns A promise that resolves to an array of StripeTransfer objects.
@@ -1472,26 +1453,6 @@ export async function resendStatementToPennylane(invoiceId: string): Promise<voi
     formattedEmissionDate,
     formattedDeadlineDate
   );
-}
-
-/**
- * Creates an onboarding link for a Stripe connected account. Admin only.
- * @param accountId The ID of the Stripe account.
- * @param refreshUrl The URL to redirect to if the user needs to refresh the onboarding.
- * @param returnUrl The URL to redirect to after the user completes the onboarding.
- * @returns A promise that resolves to the account link data.
- */
-export async function createStripeAccountLink(accountId: string, refreshUrl?: string, returnUrl?: string): Promise<any> {
-  const { data, error } = await supabase.functions.invoke('create-stripe-account-link', {
-    body: { account_id: accountId, refresh_url: refreshUrl, return_url: returnUrl },
-  });
-
-  if (error) {
-    console.error('Error creating Stripe account link:', error);
-    throw new Error(`Erreur lors de la création du lien d'onboarding Stripe : ${error.message}`);
-  }
-
-  return data;
 }
 
 /**

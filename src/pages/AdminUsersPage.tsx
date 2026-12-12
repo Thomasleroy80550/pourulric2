@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from 'sonner';
-import { getAllProfiles, getAccountantRequests, updateAccountantRequestStatus, AccountantRequest, updateUser, createStripeAccount } from '@/lib/admin-api';
+import { getAllProfiles, getAccountantRequests, updateAccountantRequestStatus, AccountantRequest, updateUser } from '@/lib/admin-api';
 import { UserProfile, OnboardingStatus } from '@/lib/profile-api';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PlusCircle, Loader2, Edit, LogIn, Upload, Search, CreditCard, FileText, Trash2, ArrowRight, CheckCircle, Mail, RotateCcw, UserX, MoreHorizontal, History, Phone, Building2, ArrowUpDown } from 'lucide-react';
@@ -25,7 +25,6 @@ import EditUserDialog from '@/components/admin/EditUserDialog';
 import ImportUsersDialog from '@/components/admin/ImportUsersDialog';
 import { Input } from '@/components/ui/input';
 import StripeAccountDetailsDialog from '@/components/admin/StripeAccountDetailsDialog';
-import { createStripeAccountLink } from '@/lib/admin-api';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
@@ -113,7 +112,6 @@ const AdminUsersPage: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [isStripeDetailsOpen, setIsStripeDetailsOpen] = useState(false);
   const [selectedStripeAccountId, setSelectedStripeAccountId] = useState<string | null>(null);
-  const [creatingStripeAccountFor, setCreatingStripeAccountFor] = useState<string | null>(null);
   const [updatingPricingFor, setUpdatingPricingFor] = useState<string | null>(null);
   const [bulkUpdatingSmartPricing, setBulkUpdatingSmartPricing] = useState(false);
   const [updatingAgencyFor, setUpdatingAgencyFor] = useState<string | null>(null);
@@ -271,38 +269,6 @@ const AdminUsersPage: React.FC = () => {
   const handleShowStripeDetails = (stripeAccountId: string) => {
     setSelectedStripeAccountId(stripeAccountId);
     setIsStripeDetailsOpen(true);
-  };
-
-  const handleCreateStripeAccount = async (user: UserProfile) => {
-    if (!user.email) {
-      toast.error("L'email de l'utilisateur est manquant, impossible de créer un compte Stripe.");
-      return;
-    }
-    setCreatingStripeAccountFor(user.id);
-    try {
-      // On suppose que le pays est la France pour le moment.
-      const newAccount = await createStripeAccount(user.email, 'FR');
-      if (!newAccount || !newAccount.id) {
-        throw new Error("La création du compte Stripe n'a pas retourné un ID valide.");
-      }
-
-      await updateUser({ user_id: user.id, stripe_account_id: newAccount.id });
-
-      toast.success(`Compte Stripe créé avec succès pour ${user.first_name} ${user.last_name}.`);
-      fetchUsers(); // Rafraîchir la liste des utilisateurs
-    } catch (error: any) {
-      console.error('Erreur complète lors de la création du compte Stripe:', error);
-      const errorMessage = error.message || 'Erreur inconnue';
-      const errorDetails = error.details || '';
-      
-      if (errorDetails) {
-        toast.error(`Erreur lors de la création du compte Stripe : ${errorMessage} - ${JSON.stringify(errorDetails)}`);
-      } else {
-        toast.error(`Erreur lors de la création du compte Stripe : ${errorMessage}`);
-      }
-    } finally {
-      setCreatingStripeAccountFor(null);
-    }
   };
 
   const handleApproveClick = (request: AccountantRequest) => {
@@ -903,11 +869,8 @@ const AdminUsersPage: React.FC = () => {
                     </DropdownMenuCheckboxItem>
                     {user.stripe_account_id ? (
                       <DropdownMenuItem onClick={() => handleShowStripeDetails(user.stripe_account_id!)}><CreditCard className="mr-2 h-4 w-4" />Voir le compte Stripe</DropdownMenuItem>
-                    ) : (
-                      <DropdownMenuItem onClick={() => handleCreateStripeAccount(user)} disabled={creatingStripeAccountFor === user.id}>
-                        {creatingStripeAccountFor === user.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PlusCircle className="mr-2 h-4 w-4" />}
-                        Créer le compte Stripe
-                      </DropdownMenuItem>
+                    ) : user.role === 'user' && (
+                      <DropdownMenuItem disabled><CreditCard className="mr-2 h-4 w-4" />Stripe à configurer par le propriétaire</DropdownMenuItem>
                     )}
                     <DropdownMenuSeparator />
                     {user.is_contract_terminated ? (

@@ -92,7 +92,7 @@ La page « Mon Profil » est organisée en onglets :
 | Onglet | Contenu |
 |---|---|
 | « Données personnelles » | Nom, prénom, coordonnées, adresse |
-| « Préférences de paiement » | Coordonnées bancaires pour « Paiement Airbnb/Booking.com » et « Paiement Abritel/Hello Keys » |
+| « Préférences de paiement » | Configuration et suivi des versements Stripe, coordonnées bancaires pour « Paiement Airbnb/Booking.com » et « Paiement Abritel/Hello Keys » |
 | « Mon offre » | « Mon forfait » (taux de commission), « Type de linge », « Mon agence », date de début de contrat, ancienneté, dernière signature CGUV ; boutons « Voir nos CGUV », « Voir mon estimation », « Télécharger une attestation », « Demander l'attestation d'assurance » |
 | « Parrainage » | Hello Wallet : lien de parrainage, suivi des filleuls et des crédits |
 | « KYC / Vérification » | Dépôt des justificatifs d'identité demandés |
@@ -238,7 +238,7 @@ Menu d'actions « ⋯ » sur chaque ligne :
 - « Téléphone » : modification rapide du numéro.
 - « Agence : … » : rattachement à une agence.
 - « Smart Pricing actif / désactivé » : bascule du module pour ce client.
-- « Voir le compte Stripe » ou « Créer le compte Stripe ».
+- « Voir le compte Stripe » : consulte le compte associé. Le propriétaire configure ses versements dans son espace, sans lien à lui envoyer.
 - « Remettre en client actif » (si contrat résilié) ou « Sortie définitive du client ».
 - « Supprimer totalement (irréversible) » : suppression complète du compte, confirmée en tapant « SUPPRIMER ».
 

@@ -351,7 +351,7 @@ Points importants :
 
 ### Stripe
 
-Les APIs frontend et pages d’administration couvrent comptes connectés, transactions, rapprochement, transferts, doublons et versements. Les fonctions incluent `create-stripe-account`, `create-stripe-account-link`, `list-stripe-transfers`, `reconcile-stripe-transfers` et `initiate-stripe-payout`.
+Le propriétaire configure son compte Stripe Connect dans « Préférences de paiement », dans les paramètres mobiles ou dans le suivi d’intégration après la signature des CGUV. La fonction `stripe-connect-onboarding` utilise `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY` (même compte Stripe et même mode que la clé secrète) et `RESEND_API_KEY` dans les secrets des Edge Functions Supabase. La confirmation par e-mail est distincte des connexions déléguées ; seule la session qui valide le code peut ouvrir le formulaire. Les comptes déjà associés dans `profiles.stripe_account_id` sont réutilisés. Stripe collecte les justificatifs et les coordonnées bancaires via son composant officiel.
 
 `initiate-stripe-payout` vérifie l’utilisateur et son rôle administrateur dans le code inspecté. Une opération Stripe peut réussir même si la mise à jour Supabase échoue ensuite. Pour un incident, l’état fournisseur doit être contrôlé avant de rejouer une opération.
 

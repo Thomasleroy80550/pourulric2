@@ -47,9 +47,10 @@ function priority(row: ChecklistRow) {
   return row.missing_commissions > 0 ? 1 : 0;
 }
 
-export function scopeAndSortChecklist(rows: ChecklistRow[], scope: PropertyScope[]) {
+export function scopeAndSortChecklist(rows: ChecklistRow[], scope: PropertyScope[], fullAgencies: ReadonlySet<string>) {
   const allowed = new Set(scope.map(propertyKey));
-  return rows.filter(row => (row.departures > 0 || row.owner_nights > 0) && allowed.has(propertyKey(row))).sort((a, b) =>
+  return rows.filter(row => (row.departures > 0 || row.owner_nights > 0) &&
+    (fullAgencies.has(row.agency_id.toLowerCase()) || allowed.has(propertyKey(row)))).sort((a, b) =>
     priority(a) - priority(b) || a.property_name.localeCompare(b.property_name, 'fr', { sensitivity: 'base' }) ||
     a.agency_id.localeCompare(b.agency_id) || a.property_id.localeCompare(b.property_id),
   );

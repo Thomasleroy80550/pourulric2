@@ -24,11 +24,18 @@ Deno.test('applies the same scope and priority to both agencies without leaking 
       row(agency, 2, { missing_commissions: 2 }), row(agency, 1), row(agency, 5, { departures: 0 }),
       row(agency, 6), row(otherAgency, 1)];
     const scope = checklist.filter(item => item.agency_id === agency && item.property_id !== propertyId(6));
-    const sorted = scopeAndSortChecklist(checklist, scope);
+    const sorted = scopeAndSortChecklist(checklist, scope, new Set());
     if (sorted.some(item => item.agency_id !== agency) || sorted.map(item => item.property_id).join() !== [1, 2, 3, 4].map(propertyId).join()) {
       throw new Error('Scope or billing priority is incorrect');
     }
   }
+});
+
+Deno.test('an agency grant includes new properties without including rows from another agency', () => {
+  const newProperty = row(secondAgency, 7);
+  const checklist = [row(firstAgency, 7), row(secondAgency, 8, { departures: 0 }), newProperty];
+  const sorted = scopeAndSortChecklist(checklist, [], new Set([secondAgency]));
+  if (sorted.length !== 1 || sorted[0] !== newProperty) throw new Error('Agency-wide access is not limited to the granted agency');
 });
 
 Deno.test('rejects a row outside the declared coverage', () => {

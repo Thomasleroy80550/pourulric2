@@ -74,17 +74,22 @@ serve(async request => {
     if (authError || !user) return json({ error: 'Session invalide.' }, 401);
     const agentId = user.id;
 
-    async function loadScope(): Promise<Scope[]> {
-      const { data, error } = await db.rpc('get_cadence_billing_scope', { p_agent_id: agentId });
-      if (error || !Array.isArray(data)) throw new Error('scope-unavailable');
-      return data.filter((entry: Scope) => isUuid(entry.agency_id) && isUuid(entry.property_id));
+    async function loadScope() {
+      const [properties, agencies] = await Promise.all([
+        db.rpc('get_cadence_billing_scope', { p_agent_id: agentId }),
+        db.rpc('get_cadence_billing_full_agencies', { p_agent_id: agentId }),
+      ]);
+      if (properties.error || agencies.error || !Array.isArray(properties.data) || !Array.isArray(agencies.data)) throw new Error('scope-unavailable');
+      const propertyScope = properties.data.filter((entry: Scope) => isUuid(entry.agency_id) && isUuid(entry.property_id)) as Scope[];
+      const fullAgencies = new Set(agencies.data.filter(isUuid).map(id => id.toLowerCase()));
+      const allowedAgencies = new Set([...fullAgencies, ...propertyScope.map(row => row.agency_id.toLowerCase())]);
+      return { propertyScope, fullAgencies, allowedAgencies };
     }
 
     const body = await request.json().catch(() => null);
-    const scope = await loadScope();
-    const allowedAgencies = [...new Set(scope.map(row => row.agency_id.toLowerCase()))].sort();
-    if (!allowedAgencies.length) return json({ error: 'Habilitation de facturation Cadence requise.' }, 403);
-    if (body?.action === 'agencies') return json({ agency_ids: allowedAgencies });
+    const { allowedAgencies } = await loadScope();
+    if (!allowedAgencies.size) return json({ error: 'Habilitation de facturation Cadence requise.' }, 403);
+    if (body?.action === 'agencies') return json({ agency_ids: [...allowedAgencies].sort() });
 
     const month = body?.month;
     if (typeof month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
@@ -94,7 +99,7 @@ serve(async request => {
     if (suppliedAgency !== undefined && !isUuid(suppliedAgency)) return json({ error: 'Sélectionnez une agence Cadence valide.' }, 400);
     const selected = typeof suppliedAgency === 'string' ? suppliedAgency.toLowerCase() : null;
     const forbidden = () => json({ error: 'Vous n’êtes pas habilité à consulter cette agence de facturation.' }, 403);
-    if (selected && !allowedAgencies.includes(selected)) return forbidden();
+    if (selected && !allowedAgencies.has(selected)) return forbidden();
 
     const fresh = await fetchChecklist(month);
     if (fresh.snapshots.length) {
@@ -103,9 +108,8 @@ serve(async request => {
     }
     const available = new Map(fresh.snapshots.map(snapshot => [snapshot.agency_id, snapshot]));
     const currentScope = await loadScope();
-    const currentAgencies = new Set(currentScope.map(row => row.agency_id.toLowerCase()));
-    if (selected && !currentAgencies.has(selected)) return forbidden();
-    const requested = selected ? [selected] : allowedAgencies.filter(agency => currentAgencies.has(agency));
+    if (selected && !currentScope.allowedAgencies.has(selected)) return forbidden();
+    const requested = selected ? [selected] : [...allowedAgencies].filter(agency => currentScope.allowedAgencies.has(agency));
     if (!requested.length) return forbidden();
     const missing = requested.filter(agency => !available.has(agency));
     const warning = missing.length ? fresh.failure ?? failures.coverage : null;
@@ -131,7 +135,7 @@ serve(async request => {
 
     const snapshots = requested.map(agency => available.get(agency)).filter((snapshot): snapshot is Snapshot => !!snapshot);
     if (!snapshots.length) return json(warning ?? failures.connection, warning?.code === failures.coverage.code ? 422 : 503);
-    const rows = scopeAndSortChecklist(snapshots.flatMap(snapshot => snapshot.checklist), currentScope);
+    const rows = scopeAndSortChecklist(snapshots.flatMap(snapshot => snapshot.checklist), currentScope.propertyScope, currentScope.fullAgencies);
     const counts = new Map<string, number>();
     for (const row of rows) counts.set(row.agency_id.toLowerCase(), (counts.get(row.agency_id.toLowerCase()) ?? 0) + 1);
     console.info('[cadence-billing-checklist] Checklist after filtering', {

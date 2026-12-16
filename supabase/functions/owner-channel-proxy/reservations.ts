@@ -55,27 +55,34 @@ async function fetchPage(job: Record<string, unknown>) {
   if (response.status === 404) throw new ReservationRequestError(404, "Logement absent ou supprimé. Le dernier import est conservé.");
   if (response.status === 429) throw new ReservationRequestError(429, "Quota commun Cadence de 120 appels/minute atteint. Réessayez dans 60 secondes ; le dernier import reste disponible.");
   if (!response.ok) throw new ReservationRequestError(502, "API réservations indisponible. Aucune donnée importée n’a été supprimée.");
-  const invalidPage = "Réponse réservations non conforme au contrat API. Le dernier import est conservé.";
-  const data: unknown = await response.json().catch(() => null);
-  if (!isRecord(data)) throw new ReservationRequestError(502, invalidPage);
-  const { reservations, property_id, agency_id, environment, fetched_at } = data;
+  const rejectPage = (reason: string, rowIndex?: number): never => {
+    console.warn("[owner-channel-proxy] reservations page rejected", {
+      propertyId: job.property_id, jobId: job.id, page: job.page_count, reason, rowIndex,
+    });
+    throw new ReservationRequestError(502, "Réponse réservations non conforme au contrat API. Aucune donnée déjà importée n’a été modifiée.");
+  };
+  const data: unknown = await response.json().catch(() => rejectPage("invalid_json"));
+  if (!isRecord(data)) return rejectPage("invalid_response_object");
+  const { reservations, property_id, agency_id, environment, next_cursor: nextCursor, fetched_at } = data;
   if (typeof property_id !== "string" || property_id.toLowerCase() !== job.property_id ||
       typeof agency_id !== "string" || agency_id !== job.agency_id || environment !== job.environment) {
     throw new ReservationRequestError(403, "Le logement, l’agence ou l’environnement ne correspond pas à l’attribution. Import refusé.");
   }
-  const nextCursor = data.next_cursor;
-  if (!Array.isArray(reservations) || reservations.length > 100 ||
-      (nextCursor !== null && (typeof nextCursor !== "string" || nextCursor.length === 0 || nextCursor.length > 4096)) ||
-      typeof fetched_at !== "string" || Number.isNaN(Date.parse(fetched_at))) {
-    throw new ReservationRequestError(502, invalidPage);
+  if (!Array.isArray(reservations)) return rejectPage("reservations_not_array");
+  if (reservations.length > 100) return rejectPage("reservations_over_limit");
+  if (nextCursor === undefined) return rejectPage("next_cursor_missing");
+  if (nextCursor !== null && (typeof nextCursor !== "string" || nextCursor.length === 0 || nextCursor.length > 4096)) {
+    return rejectPage("next_cursor_invalid");
   }
+  if (typeof fetched_at !== "string" || Number.isNaN(Date.parse(fetched_at))) return rejectPage("fetched_at_invalid");
   const raw = new Map<string, Record<string, unknown>>();
-  for (const record of reservations as unknown[]) {
-    if (!isRecord(record) || !isReservationId(record.id) ||
-        (record.property_id != null && (typeof record.property_id !== "string" || record.property_id.toLowerCase() !== job.property_id)) ||
-        (record.agency_id != null && record.agency_id !== agency_id)) {
-      throw new ReservationRequestError(502, invalidPage);
+  for (const [index, record] of (reservations as unknown[]).entries()) {
+    if (!isRecord(record)) return rejectPage("reservation_not_object", index);
+    if (!isReservationId(record.id)) return rejectPage("reservation_id_invalid", index);
+    if (record.property_id != null && (typeof record.property_id !== "string" || record.property_id.toLowerCase() !== job.property_id)) {
+      return rejectPage("reservation_property_mismatch", index);
     }
+    if (record.agency_id != null && record.agency_id !== agency_id) return rejectPage("reservation_agency_mismatch", index);
     raw.set(record.id, record);
   }
   const rawReservations = Array.from(raw.values());

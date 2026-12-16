@@ -100,7 +100,8 @@ export async function prepareCadenceStatementPdf(statement: StatementDocument) {
 
   let y = 54;
   const hasCalculatedReceipts = rows.some(row => row.cadence?.calculatedReceipt);
-  const hasDefaultedAmounts = rows.some(row => row.cadence?.defaultedAmounts?.length);
+  const hasDefaultedAmounts = rows.some(row => row.cadence?.defaultedAmounts?.some(key => key !== 'montantVerse'));
+  const hasMissingReceipts = rows.some(row => row.cadence?.defaultedAmounts?.includes('montantVerse'));
   const gap = 6;
   const panelWidth = (contentWidth - gap) / 2;
   const invoiceX = left + panelWidth + gap;
@@ -116,7 +117,8 @@ export async function prepareCadenceStatementPdf(statement: StatementDocument) {
   box(invoiceX, y, panelWidth, 43, paperGray, 2, line);
   text('Résumé de votre relevé', left + 5, y + 8, 12, ink, true);
   text('Détail de notre facture', invoiceX + 5, y + 8, 12, ink, true);
-  panelRow(left, 16, hasCalculatedReceipts ? 'Recettes saisies ou calculées' : 'Recettes avant facture et taxes', panelAmount(totals.totalMontantVerse, true));
+  const receiptSummary = hasMissingReceipts ? 'Recettes (total partiel)' : hasCalculatedReceipts ? 'Recettes saisies ou calculées' : 'Recettes avant facture et taxes';
+  panelRow(left, 16, receiptSummary, panelAmount(totals.totalMontantVerse, true));
   panelRow(left, 22.5, 'Facture Hello Keys TTC', panelAmount(-totals.totalFacture, true));
   panelRow(left, 29, 'Taxes de séjour collectées', panelAmount(-totals.totalTaxeDeSejour, true));
   panelRow(invoiceX, 16, 'Commission Hello Keys', panelAmount(totals.totalCommission));
@@ -124,8 +126,8 @@ export async function prepareCadenceStatementPdf(statement: StatementDocument) {
   if (totals.ownerCleaningFee) panelRow(invoiceX, 29, 'Frais de ménage propriétaire', panelAmount(totals.ownerCleaningFee));
   box(left + 5, y + 33, panelWidth - 10, 0.25, line);
   box(invoiceX + 5, y + 33, panelWidth - 10, 0.25, line);
-  panelRow(left, 39.5, 'Solde propriétaire', panelAmount(netToPay, true), true);
-  panelRow(invoiceX, 39.5, 'Total facture Hello Keys TTC', panelAmount(totals.totalFacture), true);
+  panelRow(left, 39.5, hasMissingReceipts ? 'Solde propriétaire incomplet' : 'Solde propriétaire', hasMissingReceipts ? '—' : panelAmount(netToPay, true), true);
+  panelRow(invoiceX, 39.5, hasMissingReceipts ? 'Total facture TTC (provisoire)' : 'Total facture Hello Keys TTC', panelAmount(totals.totalFacture), true);
   y += 50;
 
   const tableHeader = (continued: boolean) => {
@@ -138,6 +140,10 @@ export async function prepareCadenceStatementPdf(statement: StatementDocument) {
     }
     if (!continued && hasDefaultedAmounts) {
       text('« Par défaut » indique un montant non renseigné, compté à 0 € dans le relevé.', left, y + 2, 8.5, muted);
+      y += 6;
+    }
+    if (!continued && hasMissingReceipts) {
+      text('« Non renseigné » : encaissement manquant, revenu et commission non calculés.', left, y + 2, 8.5, muted);
       y += 6;
     }
     box(left, y, contentWidth, 12, tableGray);
@@ -175,6 +181,9 @@ export async function prepareCadenceStatementPdf(statement: StatementDocument) {
       statementOccupancyLabels(row.occupancy, row.voyageurs).flatMap(label => wrap(label, columns[3].width - 4, 8.5)),
       ...amountKeys.map(key => {
         const sourceKey = key === 'originalCommissionPlateforme' ? 'commissionPlateforme' : key === 'originalFraisPaiement' ? 'fraisPaiement' : key;
+        const receiptMissing = row.cadence?.defaultedAmounts?.includes('montantVerse');
+        if (receiptMissing && key === 'montantVerse') return ['—', 'Non renseigné'];
+        if (receiptMissing && (key === 'revenuGenere' || key === 'commissionHelloKeys')) return ['—'];
         const value = money(row[key]);
         if (row.cadence?.defaultedAmounts?.some(field => field === sourceKey)) return [value, 'Par défaut'];
         if (key === 'montantVerse' && row.cadence?.calculatedReceipt) return [value, 'Calculé'];

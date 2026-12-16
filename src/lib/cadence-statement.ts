@@ -23,6 +23,7 @@ export interface CadenceStatementMetadata {
   ownerStay: boolean;
   excludesTax: boolean;
   stripeFee: number | null;
+  confirmedStripeNet?: number;
   reportedTotal?: number | null;
   commissionRate: number;
   needsActualReceipt?: boolean;
@@ -67,6 +68,13 @@ export function getCadenceStatementPaymentFees(reservation: CadenceReservationPa
   return { isAbritel, stripeFee, paymentFee: useStripe ? stripeFee : platformAmount, useStripe };
 }
 
+function getConfirmedStripeNet(reservation: CadenceReservationPayload) {
+  const payment = reservation.payment;
+  if (payment?.source?.trim().toLowerCase() !== 'stripe' || !['paid', 'succeeded'].includes(payment?.status?.trim().toLowerCase() ?? '') ||
+      (payment.currency != null && (typeof payment.currency !== 'string' || payment.currency.trim().toUpperCase() !== 'EUR'))) return null;
+  return readCadenceStatementAmount(payment.net_amount);
+}
+
 function isDateOnly(value: unknown): value is string {
   return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && isValid(parseISO(value));
 }
@@ -97,11 +105,14 @@ function toEntry(record: CadenceStay, assignment: { property_id: string; agency_
     children: readGuestCount(reservation.children),
     infants: readGuestCount(reservation.infants),
   };
-  const needsActualReceipt = !ownerStay && (reservation.source === "direct" || code === "DIRECT" || (!isAbritel && reservation.stripe_payment_fee != null && stripeFee !== 0));
+  const confirmedStripeNet = ownerStay ? null : getConfirmedStripeNet(reservation);
+  const needsActualReceipt = !ownerStay && (reservation.source === "direct" || code === "DIRECT" ||
+    reservation.payment?.source?.trim().toLowerCase() === 'stripe' || (!isAbritel && stripeFee !== null && stripeFee !== 0));
   return {
     metadata: {
       id, property: assignment.property_name?.trim() || "Logement non nommé", propertyId: assignment.property_id, agencyId: assignment.agency_id,
       ownerStay, excludesTax, commissionRate: ownerStay ? 0 : commissionRate, stripeFee, needsActualReceipt,
+      ...(confirmedStripeNet !== null ? { confirmedStripeNet } : {}),
       reportedTotal: readCadenceStatementAmount(reservation.total_amount),
     },
     arrivee, depart, portail,
@@ -115,7 +126,7 @@ function toEntry(record: CadenceStay, assignment: { property_id: string; agency_
       taxeDeSejour: excludesTax ? 0 : readCadenceStatementAmount(reservation.tourist_tax),
       commissionPlateforme: commission?.provisional ? null : eurFee(commission),
       fraisPaiement: paymentFee,
-      montantVerse: null,
+      montantVerse: confirmedStripeNet,
     },
   };
 }
@@ -177,17 +188,20 @@ export function toProcessedCadenceStatement(entry: CadenceStatementEntry): Proce
   const taxeDeSejour = amounts.taxeDeSejour ?? 0;
   const commissionPlateforme = amounts.commissionPlateforme ?? 0;
   const fraisPaiement = amounts.fraisPaiement ?? 0;
+  const receiptMissing = amounts.montantVerse === null && !!metadata.needsActualReceipt;
   const defaultedAmounts = (Object.keys(amounts) as (keyof CadenceStatementAmounts)[]).filter(key =>
-    amounts[key] === null && (key !== 'montantVerse' || metadata.needsActualReceipt),
+    amounts[key] === null && (key !== 'montantVerse' || receiptMissing),
   );
   const calculation = calculateStatementReservation({
     prixSejour, fraisMenage, taxeDeSejour, commissionPlateforme, fraisPaiement,
-    montantVerse: amounts.montantVerse ?? (metadata.needsActualReceipt ? 0 : undefined),
+    montantVerse: amounts.montantVerse ?? (receiptMissing ? 0 : undefined),
     commissionRate: metadata.commissionRate,
   });
   return {
     ...stay, ...calculation,
-    cadence: { ...metadata, calculatedReceipt: amounts.montantVerse === null && !metadata.needsActualReceipt, defaultedAmounts },
+    // Missing cash is not a zero-euro payment and must not create a negative commission.
+    ...(receiptMissing ? { revenuGenere: 0, commissionHelloKeys: 0 } : {}),
+    cadence: { ...metadata, calculatedReceipt: amounts.montantVerse === null && !receiptMissing, defaultedAmounts },
     prixSejour, fraisMenage, taxeDeSejour,
     originalTotalPaye: calculation.ca, originalCommissionPlateforme: commissionPlateforme, originalFraisPaiement: fraisPaiement,
   };

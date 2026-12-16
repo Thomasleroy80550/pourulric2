@@ -19,7 +19,7 @@ import StatementPdfPreviewDialog from '@/components/StatementPdfPreviewDialog';
 import CadenceStatementReviewRow from '@/components/admin/CadenceStatementReview';
 import { getAllProfiles, getSavedInvoices, type StatementDocument, type UserProfile } from '@/lib/admin-api';
 import { calculateStatementBalance } from '@/lib/statement-calculation';
-import { cadenceTransferSource } from '@/lib/cadence-transfers';
+import { cadenceTransferEligibility } from '@/lib/cadence-transfers';
 import { useInvoiceGeneration, ProcessedReservation } from '@/contexts/InvoiceGenerationContext';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Command, CommandInput, CommandEmpty, CommandGroup, CommandItem, CommandList } from '@/components/ui/command';
@@ -120,15 +120,13 @@ const AdminInvoiceGenerationPage: React.FC = () => {
   const detailColumns = (cadenceEntries ? 13 : 14) + (helloKeysCollectsRent ? 1 : 0);
   const cadenceReady = !!cadenceEntries?.length && cadenceEntries.length === processedData.length;
   const defaultedStayCount = processedData.filter(row => row.cadence?.defaultedAmounts?.length).length;
+  const missingReceipt = processedData.some(row => row.cadence?.defaultedAmounts?.includes('montantVerse'));
   const cadenceBillingConfigured = [1, 2].includes(selectedProfile?.krossbooking_property_id ?? 0);
   const legacyImportDisabled = !selectedClientId || !invoicePeriod || shouldBlockInvoiceCreation || busy || !!cadenceEntries || !!editingInvoiceId;
   const hasPreparedRows = processedData.length > 0 || !!editingInvoiceId;
   const visibleCommissionRate = hasPreparedRows ? invoiceTotals.commissionRate : selectedProfile?.commission_rate;
-  const eligibleTransferRows = processedData.flatMap((row, index) => {
-    if (!cadenceEntries) return [index];
-    const source = cadenceTransferSource(row);
-    return source && paymentSources.includes(source) ? [index] : [];
-  });
+  const transferEligibility = cadenceEntries ? processedData.map(row => cadenceTransferEligibility(row, paymentSources)) : [];
+  const eligibleTransferRows = processedData.flatMap((_, index) => !cadenceEntries || transferEligibility[index].blockedBy === null ? [index] : []);
   const transferableIndices = new Set(eligibleTransferRows);
   const checkedTransferCount = eligibleTransferRows.filter(index => selectedReservations.has(index)).length;
 
@@ -483,9 +481,9 @@ const AdminInvoiceGenerationPage: React.FC = () => {
                       <p>TVA (20%): <span className="font-bold">{tva.toFixed(2)}€</span></p>
                     </div>
                     <div className="text-center border-t pt-4">
-                      <p className="text-sm text-gray-500">Total Facture TTC</p>
+                      <p className="text-sm text-gray-500">Total Facture TTC{missingReceipt ? ' (provisoire)' : ''}</p>
                       <p className="text-4xl font-bold text-green-600">{totalFacture.toFixed(2)}€</p>
-                      {cadenceReady && <p className="mt-2 text-sm">Solde propriétaire : <strong>{netToPay.toFixed(2)} €</strong></p>}
+                      {cadenceReady && <p className="mt-2 text-sm">Solde propriétaire : <strong>{missingReceipt ? 'incomplet (encaissement manquant)' : `${netToPay.toFixed(2)} €`}</strong></p>}
                     </div>
                     {(!cadenceEntries || cadenceReady) && (
                       <div className="space-y-4 border-t pt-4">
@@ -524,7 +522,8 @@ const AdminInvoiceGenerationPage: React.FC = () => {
                               <AlertDialogDescription>
                                 Le relevé de {invoicePeriod} pour {selectedProfile?.first_name} {selectedProfile?.last_name} sera publié, envoyé au propriétaire par e-mail et transmis à Pennylane. Aucun virement bancaire ne sera déclenché.
                                 {invoiceTotals.commissionRate != null && <> Taux de commission utilisé : <strong>{commissionPercent.format(invoiceTotals.commissionRate)}</strong>.</>}
-                                {defaultedStayCount > 0 && ' Les montants indiqués « Par défaut » seront inclus à 0 € dans les calculs ; ils ne confirment pas un encaissement nul.'}
+                                {defaultedStayCount > 0 && ' Les champs indiqués « Par défaut » seront inclus à 0 €.'}
+                                {missingReceipt && ' La facture est incomplète : les séjours sans montant versé n’ont pas de commission calculée.'}
                                 {processedData.some(row => row.cadence?.calculatedReceipt) && ' Les montants estimés ne sont pas des encaissements confirmés.'}
                               </AlertDialogDescription>
                             </AlertDialogHeader>
@@ -565,16 +564,16 @@ const AdminInvoiceGenerationPage: React.FC = () => {
               <CardHeader>
                 <CardTitle>4. Relevé Détaillé</CardTitle>
                 <CardDescription>
-                  {cadenceEntries ? `${cadenceEntries.length} séjour(s) chargé(s). Les montants manquants sont pris à 0 € ; vous pouvez les corriger si nécessaire.` : 'Vérifiez les réservations et les commissions calculées.'}
+                  {cadenceEntries ? `${cadenceEntries.length} séjour(s) chargé(s). Vous pouvez corriger les montants depuis chaque ligne.` : 'Vérifiez les réservations et les commissions calculées.'}
                 </CardDescription>
               </CardHeader>
               <CardContent>
                 {defaultedStayCount > 0 && (
                   <Alert className="mb-4 border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100 [&>svg]:text-amber-600 dark:[&>svg]:text-amber-400">
                     <AlertTriangle className="h-4 w-4" />
-                    <AlertTitle>Montants mis à 0 € sur {defaultedStayCount} séjour(s)</AlertTitle>
+                    <AlertTitle>Montants à vérifier sur {defaultedStayCount} séjour(s)</AlertTitle>
                     <AlertDescription>
-                      Les montants « Par défaut » sont inclus à 0 € dans le relevé. Aucun champ n’est à compléter pour télécharger le PDF.
+                      Les champs « Par défaut » sont comptés à 0 €. Un encaissement non renseigné ne génère ni revenu ni commission tant qu’il n’a pas été saisi.
                     </AlertDescription>
                   </Alert>
                 )}
@@ -616,8 +615,8 @@ const AdminInvoiceGenerationPage: React.FC = () => {
                     <TableBody>
                       {isLoading ? Array.from({ length: 5 }).map((_, i) => <TableRow key={i}><TableCell colSpan={detailColumns}><Skeleton className="h-8 w-full" /></TableCell></TableRow>) : cadenceEntries?.length ? cadenceEntries.map((entry, index) => (
                         <CadenceStatementReviewRow key={entry.metadata.id} entry={entry} disabled={busy} onReview={reviewCadenceEntry} transferSelection={helloKeysCollectsRent ? {
+                          ...transferEligibility[index],
                           checked: transferableIndices.has(index) && selectedReservations.has(index),
-                          disabled: busy || !transferableIndices.has(index),
                           onChange: checked => selectReservation(index, checked),
                         } : undefined} />
                       )) : !cadenceEntries && processedData.length > 0 ? processedData.map((row, index) => (
@@ -678,12 +677,12 @@ const AdminInvoiceGenerationPage: React.FC = () => {
                 <CardHeader>
                   <CardTitle>5. Virements à effectuer</CardTitle>
                   {cadenceReady && <CardDescription>
-                    Cochez uniquement les séjours dont Hello Keys perçoit les loyers. Comme avant, Airbnb est regroupé à part ; les autres séjours cochés sont classés sous Stripe. Vérifiez la source et les montants estimés avant tout paiement.
+                    Chaque source totalise la colonne « Versé » des séjours cochés. Cochez uniquement les séjours dont Hello Keys perçoit les loyers. Un net Stripe estimé ne peut pas être sélectionné.
                   </CardDescription>}
                 </CardHeader>
                 <CardContent className="space-y-4">
                   {cadenceReady && Object.keys(transfersBySource).length === 0 && (
-                    <p className="text-sm text-muted-foreground">{paymentSources.length ? 'Cochez les séjours à inclure dans le relevé détaillé. Un encaissement manquant doit être renseigné via « Modifier » avant de pouvoir être sélectionné.' : 'Choisissez Stripe ou Airbnb dans le résumé, puis cochez les séjours concernés.'}</p>
+                    <p className="text-sm text-muted-foreground">{paymentSources.length ? 'Cochez les séjours dans le relevé détaillé. Si le net Stripe manque, cliquez sur « Saisir le net Stripe » sur la ligne concernée.' : 'Activez Stripe ou Airbnb dans le résumé, puis cochez les séjours concernés.'}</p>
                   )}
                   {Object.entries(transfersBySource).map(([source, data]) => {
                     if (!data.reservations.length) return null;
@@ -702,7 +701,10 @@ const AdminInvoiceGenerationPage: React.FC = () => {
                             </TableRow>
                           ))}</TableBody>
                           <TableFooter>
-                            {cadenceReady && deducted && <TableRow><TableCell>Facture Hello Keys TTC déduite</TableCell><TableCell className="text-right">−{totalFacture.toFixed(2)} €</TableCell></TableRow>}
+                            {cadenceReady && deducted && <>
+                              <TableRow><TableCell>Total versé des réservations cochées</TableCell><TableCell className="text-right">{data.totalBeforeDeduction?.toFixed(2)} €</TableCell></TableRow>
+                              <TableRow><TableCell>Facture Hello Keys TTC déduite</TableCell><TableCell className="text-right">−{totalFacture.toFixed(2)} €</TableCell></TableRow>
+                            </>}
                             <TableRow className="font-bold">
                               <TableCell>{!cadenceReady && deducted ? 'Total avant déduction' : `Total à virer${estimated ? ' (estimé)' : ''}`}</TableCell>
                               <TableCell className="text-right">{data.total.toFixed(2)} €</TableCell>

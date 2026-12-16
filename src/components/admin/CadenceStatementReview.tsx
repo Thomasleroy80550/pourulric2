@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { TableCell, TableRow } from "@/components/ui/table";
 import { readCadenceStatementAmount, toProcessedCadenceStatement, type CadenceStatementAmounts, type CadenceStatementEntry } from "@/lib/cadence-statement";
+import type { cadenceTransferEligibility } from "@/lib/cadence-transfers";
 import { statementOccupancyLabels } from "@/lib/statement-occupancy";
 
 const euro = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
@@ -22,14 +23,20 @@ const fields = [
 interface ReviewProps {
   entry: CadenceStatementEntry;
   disabled: boolean;
-  transferSelection?: { checked: boolean; disabled: boolean; onChange: (checked: boolean) => void };
+  transferSelection?: ReturnType<typeof cadenceTransferEligibility> & { checked: boolean; onChange: (checked: boolean) => void };
   onReview: (id: string, amounts: CadenceStatementAmounts) => void;
 }
 
 export default function CadenceStatementReviewRow({ entry, disabled, transferSelection, onReview }: ReviewProps) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState<"all" | "receipt" | null>(null);
+  const reasonId = useId();
   const result = toProcessedCadenceStatement(entry);
   const defaults = result.cadence.defaultedAmounts ?? [];
+  const receiptMissing = defaults.includes("montantVerse");
+  const sourceLabel = transferSelection?.source === "stripe" ? "Stripe" : "Airbnb";
+  const reason = transferSelection?.blockedBy === "owner" ? "Séjour propriétaire"
+    : transferSelection?.blockedBy === "receipt" ? `Net ${sourceLabel} à confirmer`
+    : transferSelection?.blockedBy === "source" ? `Activez ${sourceLabel} dans le résumé` : null;
   const money = (value: number, key?: keyof CadenceStatementAmounts) => (
     <>
       {euro.format(value)}
@@ -40,14 +47,19 @@ export default function CadenceStatementReviewRow({ entry, disabled, transferSel
   return (
     <>
       <TableRow>
-        {transferSelection && <TableCell><Checkbox aria-label={`Inclure ${entry.voyageur} dans le virement`} checked={transferSelection.checked} disabled={transferSelection.disabled} onCheckedChange={checked => transferSelection.onChange(checked === true)} /></TableCell>}
+        {transferSelection && <TableCell>
+          <Checkbox aria-label={`Inclure ${entry.voyageur} dans le virement`} aria-describedby={reason ? reasonId : undefined}
+            checked={transferSelection.checked} disabled={disabled || !!transferSelection.blockedBy} onCheckedChange={checked => transferSelection.onChange(checked === true)} />
+          {reason && <div id={reasonId} className="mt-1 text-muted-foreground">{reason}</div>}
+          {transferSelection.blockedBy === "receipt" && <Button type="button" variant="link" size="sm" className="h-auto whitespace-normal p-0 text-left text-xs" disabled={disabled} onClick={() => setOpen("receipt")}>Saisir le net {sourceLabel}</Button>}
+        </TableCell>}
         <TableCell>{entry.portail}</TableCell>
         <TableCell>
           <div className="font-medium">{entry.voyageur}</div>
           <div className="text-muted-foreground">{entry.metadata.property}</div>
           <div className="mt-1 flex flex-wrap items-center gap-1">
-            <Badge variant="secondary">{defaults.length ? "Zéros par défaut" : result.cadence.calculatedReceipt ? "Net calculé" : "Renseigné"}</Badge>
-            <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => setOpen(true)}>Modifier</Button>
+            <Badge variant="secondary">{receiptMissing ? "Encaissement manquant" : defaults.length ? "Zéros par défaut" : result.cadence.calculatedReceipt ? "Net calculé" : "Renseigné"}</Badge>
+            <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => setOpen("all")}>Modifier</Button>
           </div>
         </TableCell>
         <TableCell className="whitespace-nowrap">
@@ -61,21 +73,22 @@ export default function CadenceStatementReviewRow({ entry, disabled, transferSel
         <TableCell className="whitespace-nowrap">{money(result.prixSejour, 'prixSejour')}</TableCell>
         <TableCell className="whitespace-nowrap">{money(result.fraisMenage, 'fraisMenage')}</TableCell>
         <TableCell className="whitespace-nowrap">{money(result.taxeDeSejour, 'taxeDeSejour')}</TableCell>
-        <TableCell className="whitespace-nowrap">{money(result.revenuGenere)}</TableCell>
+        <TableCell className="whitespace-nowrap">{receiptMissing ? "—" : money(result.revenuGenere)}</TableCell>
         <TableCell className="whitespace-nowrap">
-          {money(result.montantVerse, 'montantVerse')}
+          {receiptMissing ? <span className="text-muted-foreground">Non renseigné</span> : money(result.montantVerse)}
           {result.cadence.calculatedReceipt && <div className="text-muted-foreground">Estimé</div>}
+          {entry.amounts.montantVerse !== null && entry.amounts.montantVerse === entry.metadata.confirmedStripeNet && <div className="text-muted-foreground">Net Stripe (Cadence)</div>}
         </TableCell>
         <TableCell className="whitespace-nowrap">{money(result.originalCommissionPlateforme, 'commissionPlateforme')}</TableCell>
         <TableCell className="whitespace-nowrap">{money(result.originalFraisPaiement, 'fraisPaiement')}</TableCell>
-        <TableCell className="whitespace-nowrap">{money(result.commissionHelloKeys)}</TableCell>
+        <TableCell className="whitespace-nowrap">{receiptMissing ? "—" : money(result.commissionHelloKeys)}</TableCell>
       </TableRow>
-      {open && <ReviewDialog entry={entry} onClose={() => setOpen(false)} onReview={onReview} />}
+      {open && <ReviewDialog entry={entry} receiptSource={open === "receipt" ? sourceLabel : undefined} onClose={() => setOpen(null)} onReview={onReview} />}
     </>
   );
 }
 
-function ReviewDialog({ entry, onClose, onReview }: { entry: CadenceStatementEntry; onClose: () => void; onReview: ReviewProps["onReview"] }) {
+function ReviewDialog({ entry, receiptSource, onClose, onReview }: { entry: CadenceStatementEntry; receiptSource?: string; onClose: () => void; onReview: ReviewProps["onReview"] }) {
   const prefix = useId();
   const [values, setValues] = useState(() => Object.fromEntries(fields.map(([key]) => [key, String(entry.amounts[key] ?? "")])));
   const [prixSejour, fraisMenage, taxeDeSejour, commissionPlateforme, fraisPaiement, montantVerse] =
@@ -83,11 +96,12 @@ function ReviewDialog({ entry, onClose, onReview }: { entry: CadenceStatementEnt
   const amounts = { prixSejour, fraisMenage, taxeDeSejour, commissionPlateforme, fraisPaiement, montantVerse };
   const result = toProcessedCadenceStatement({ ...entry, amounts });
   const invalidAmount = fields.some(([key]) => values[key].trim() !== "" && amounts[key] === null);
-  const receiptLabel = result.cadence.calculatedReceipt ? "Montant versé calculé" : montantVerse === null ? "Montant versé par défaut (non confirmé)" : "Montant versé saisi";
+  const receiptRequired = !!receiptSource || !!entry.metadata.needsActualReceipt;
+  const receiptLabel = montantVerse === entry.metadata.confirmedStripeNet ? "Net Stripe transmis par Cadence" : montantVerse !== null ? "Montant versé saisi" : "Montant versé estimé";
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (invalidAmount) return;
+    if (invalidAmount || (receiptSource && montantVerse === null)) return;
     onReview(entry.metadata.id, amounts);
     onClose();
   }
@@ -96,32 +110,32 @@ function ReviewDialog({ entry, onClose, onReview }: { entry: CadenceStatementEnt
     <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Modifier les montants du séjour</DialogTitle>
-          <DialogDescription>{entry.voyageur} · {entry.portail} · Départ le {entry.depart}. Les champs de frais et de loyer laissés vides valent 0 €. Corrigez-les si vous avez le décompte.</DialogDescription>
+          <DialogTitle>{receiptSource ? `Saisir le net ${receiptSource}` : "Modifier les montants du séjour"}</DialogTitle>
+          <DialogDescription>{entry.voyageur} · {entry.portail} · Départ le {entry.depart}.{!receiptSource && " Les champs de frais et de loyer laissés vides valent 0 €."}</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
-          {entry.metadata.reportedTotal != null && (
+          {entry.metadata.reportedTotal != null && !receiptSource && (
             <p className="rounded-md border bg-muted/40 p-3 text-sm">
               Total de la réservation communiqué par Cadence : <strong>{euro.format(entry.metadata.reportedTotal)}</strong>.
               <span className="block text-muted-foreground">Ce total ne confirme pas le montant réellement encaissé et n’est pas utilisé à sa place.</span>
             </p>
           )}
           <div className="grid gap-3 sm:grid-cols-2">
-            {fields.map(([key, label]) => {
+            {fields.filter(([key]) => !receiptSource || key === "montantVerse").map(([key, label]) => {
               const id = `${prefix}-${key}`;
               const isPayment = key === "montantVerse";
-              const usesReceiptDefault = entry.metadata.needsActualReceipt;
               const locked = key === "taxeDeSejour" && entry.metadata.excludesTax;
               const invalid = values[key].trim() !== "" && amounts[key] === null;
               return (
                 <div key={key} className={isPayment ? "space-y-1.5 sm:col-span-2" : "space-y-1.5"}>
                   <Label htmlFor={id}>{label} (€)</Label>
                   <Input id={id} inputMode="decimal" value={values[key]} readOnly={locked} maxLength={22}
-                    placeholder={isPayment && !usesReceiptDefault ? "Calculé si laissé vide" : "0 par défaut"}
+                    required={isPayment && !!receiptSource}
+                    placeholder={isPayment ? (receiptRequired ? "Net du décompte" : "Estimé si laissé vide") : "0 par défaut"}
                     aria-invalid={invalid || undefined}
                     onChange={event => setValues({ ...values, [key]: event.target.value })} />
                   {locked && <p className="text-xs text-muted-foreground">Exclue par la règle Airbnb / Booking.</p>}
-                  {isPayment && <p className="text-xs text-muted-foreground">{usesReceiptDefault ? "Si le champ reste vide, 0 € est utilisé sans être présenté comme un encaissement confirmé." : "Facultatif : indiquez le montant réel s’il diffère du montant calculé."}</p>}
+                  {isPayment && <p className="text-xs text-muted-foreground">Saisissez le net du décompte, sans retirer la facture Hello Keys. Les frais de plateforme et de paiement ne seront pas déduits une deuxième fois.</p>}
                   {invalid && <p className="text-xs text-destructive">Saisissez un montant valide.</p>}
                 </div>
               );
@@ -129,13 +143,12 @@ function ReviewDialog({ entry, onClose, onReview }: { entry: CadenceStatementEnt
           </div>
           <div className="space-y-1 rounded-md bg-muted p-3 text-sm">
             <p>{entry.metadata.ownerStay ? 'Séjour propriétaire : aucune commission Hello Keys.' : `Taux de commission Hello Keys : ${new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: 4 }).format(entry.metadata.commissionRate)}.`}</p>
-            <p>{receiptLabel} : <strong>{euro.format(result.montantVerse)}</strong>.</p>
+            {receiptRequired && montantVerse === null ? <p>Encaissement non renseigné.</p> : <p>{receiptLabel} : <strong>{euro.format(result.montantVerse)}</strong>.</p>}
             {entry.metadata.stripeFee !== null && <p>Frais Stripe transmis par Cadence : {euro.format(entry.metadata.stripeFee)}.</p>}
-            <p className="text-muted-foreground">Si vous saisissez un encaissement réel, utilisez le montant net du décompte avant les retenues Hello Keys. Les frais OTA et de paiement ne seront pas déduits une deuxième fois.</p>
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>Annuler</Button>
-            <Button type="submit" disabled={invalidAmount}>Appliquer les montants</Button>
+            <Button type="submit" disabled={invalidAmount || (!!receiptSource && montantVerse === null)}>Appliquer les montants</Button>
           </DialogFooter>
         </form>
       </DialogContent>

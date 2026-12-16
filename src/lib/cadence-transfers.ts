@@ -1,10 +1,14 @@
 import type { ProcessedReservation } from '@/contexts/InvoiceGenerationContext';
 
-export type TransferSources = Record<string, { reservations: ProcessedReservation[]; total: number }>;
+export type TransferSources = Record<string, { reservations: ProcessedReservation[]; total: number; totalBeforeDeduction?: number }>;
 
-export function cadenceTransferSource(row: ProcessedReservation) {
-  if (!row.cadence || row.cadence.ownerStay || row.cadence.defaultedAmounts?.includes('montantVerse')) return null;
-  return row.portail.toLowerCase().includes('airbnb') ? 'airbnb' : 'stripe';
+export function cadenceTransferEligibility(row: ProcessedReservation, enabledSources: string[]) {
+  if (!row.cadence || row.cadence.ownerStay) return { source: null, blockedBy: 'owner' } as const;
+  const source = row.portail.toLowerCase().includes('airbnb') ? 'airbnb' : 'stripe';
+  if (row.cadence.defaultedAmounts?.includes('montantVerse') || (source === 'stripe' && row.cadence.calculatedReceipt) || !Number.isFinite(row.montantVerse)) {
+    return { source, blockedBy: 'receipt' } as const;
+  }
+  return { source, blockedBy: enabledSources.includes(source) ? null : 'source' } as const;
 }
 
 export function planCadenceTransfers(
@@ -14,12 +18,14 @@ export function planCadenceTransfers(
   const sources: TransferSources = {};
   selected.forEach(index => {
     const row = rows[index];
-    const source = row && cadenceTransferSource(row);
-    if (!source || !enabledSources.includes(source)) return;
+    if (!row) return;
+    const { source, blockedBy } = cadenceTransferEligibility(row, enabledSources);
+    if (!source || blockedBy) return;
     const group = sources[source] ??= { reservations: [], total: 0 };
     group.reservations.push(row);
     group.total += Math.round(row.montantVerse * 100);
   });
+  for (const group of Object.values(sources)) group.totalBeforeDeduction = group.total / 100;
 
   let deductionError = '';
   if (deductInvoice) {

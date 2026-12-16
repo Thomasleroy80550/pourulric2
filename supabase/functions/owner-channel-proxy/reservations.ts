@@ -38,6 +38,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+function isSameAgency(value: unknown, expected: string) {
+  if (value === expected) return true;
+  if (typeof value !== "string" || !uuid.test(expected)) return false;
+  const candidate = value.trim();
+  return uuid.test(candidate) && candidate.toLowerCase() === expected.toLowerCase();
+}
+
 async function fetchPage(job: Record<string, unknown>) {
   const key = Deno.env.get("OWNER_SITE_PROPERTIES_API_KEY")?.trim();
   if (!key) throw new ReservationRequestError(503, "La clé privée du channel n’est pas configurée sur le serveur.");
@@ -55,17 +62,18 @@ async function fetchPage(job: Record<string, unknown>) {
   if (response.status === 404) throw new ReservationRequestError(404, "Logement absent ou supprimé. Le dernier import est conservé.");
   if (response.status === 429) throw new ReservationRequestError(429, "Quota commun Cadence de 120 appels/minute atteint. Réessayez dans 60 secondes ; le dernier import reste disponible.");
   if (!response.ok) throw new ReservationRequestError(502, "API réservations indisponible. Aucune donnée importée n’a été supprimée.");
-  const rejectPage = (reason: string, rowIndex?: number): never => {
+  const rejectPage = (reason: string, rowIndex?: number, detail = "Réponse réservations non conforme au contrat API."): never => {
     console.warn("[owner-channel-proxy] reservations page rejected", {
       propertyId: job.property_id, jobId: job.id, page: job.page_count, reason, rowIndex,
     });
-    throw new ReservationRequestError(502, "Réponse réservations non conforme au contrat API. Aucune donnée déjà importée n’a été modifiée.");
+    throw new ReservationRequestError(502, `${detail} Aucune donnée déjà importée n’a été modifiée.`);
   };
   const data: unknown = await response.json().catch(() => rejectPage("invalid_json"));
   if (!isRecord(data)) return rejectPage("invalid_response_object");
   const { reservations, property_id, agency_id, environment, next_cursor: nextCursor, fetched_at } = data;
+  const assignedAgency = job.agency_id;
   if (typeof property_id !== "string" || property_id.toLowerCase() !== job.property_id ||
-      typeof agency_id !== "string" || agency_id !== job.agency_id || environment !== job.environment) {
+      typeof assignedAgency !== "string" || !isSameAgency(agency_id, assignedAgency) || environment !== job.environment) {
     throw new ReservationRequestError(403, "Le logement, l’agence ou l’environnement ne correspond pas à l’attribution. Import refusé.");
   }
   if (!Array.isArray(reservations)) return rejectPage("reservations_not_array");
@@ -82,7 +90,11 @@ async function fetchPage(job: Record<string, unknown>) {
     if (record.property_id != null && (typeof record.property_id !== "string" || record.property_id.toLowerCase() !== job.property_id)) {
       return rejectPage("reservation_property_mismatch", index);
     }
-    if (record.agency_id != null && record.agency_id !== agency_id) return rejectPage("reservation_agency_mismatch", index);
+    if (record.agency_id != null && !isSameAgency(record.agency_id, assignedAgency)) {
+      const isAgencyUuid = typeof record.agency_id === "string" && uuid.test(record.agency_id.trim());
+      return rejectPage(isAgencyUuid ? "reservation_agency_mismatch" : "reservation_agency_invalid", index,
+        "Cadence a renvoyé un identifiant d’agence différent ou invalide pour une réservation de ce logement. Import refusé.");
+    }
     raw.set(record.id, record);
   }
   const rawReservations = Array.from(raw.values());
@@ -92,7 +104,7 @@ async function fetchPage(job: Record<string, unknown>) {
     fields: Array.from(new Set(rawReservations.flatMap(record => Object.keys(record)))).sort().slice(0, 64),
   });
   return {
-    reservations: rawReservations.map(record => normalizeReservationPayload(record, agency_id)),
+    reservations: rawReservations.map(record => normalizeReservationPayload(record, assignedAgency)),
     rawReservations,
     next_cursor: typeof nextCursor === "string" ? nextCursor : null,
     fetched_at,

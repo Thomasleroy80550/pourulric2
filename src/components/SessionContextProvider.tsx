@@ -79,8 +79,9 @@ export const SessionContextProvider: React.FC<{ children: React.ReactNode }> = (
         } else {
           // Regular user logic
           if (!isOnboardingComplete) {
-            // Autoriser l'invitation et la page d'estimation même si l'onboarding n'est pas terminé
-            if (location.pathname !== '/onboarding-status' && location.pathname !== '/estimation' && !location.pathname.startsWith('/redeem-invite') && !location.pathname.startsWith('/rejoindre-espace')) {
+            // Les invitations et l’estimation restent accessibles. La checklist vérifie l’habilitation côté serveur.
+            const isBillingChecklist = /^\/facturation\/cadence\/?$/.test(location.pathname);
+            if (!isBillingChecklist && location.pathname !== '/onboarding-status' && location.pathname !== '/estimation' && !location.pathname.startsWith('/redeem-invite') && !location.pathname.startsWith('/rejoindre-espace')) {
               navigate('/onboarding-status');
             }
           } else {

@@ -138,6 +138,7 @@ const adminNavigationCategories = [
       { name: 'Leaderboard Logements', href: '/admin/leaderboard', icon: Trophy, description: 'Classement des logements par période à partir des relevés.' },
       { name: 'Comparatif Agences', href: '/admin/agency-comparison', icon: Building2, description: 'Comparatif agence vs agence (année ou mois) exportable en PDF.' },
       { name: 'Statuts de facturation', href: '/admin/billing-status', icon: FileText, description: 'Dernier relevé par client pour contrôler la facturation.' },
+      { name: 'Checklist Cadence', href: '/facturation/cadence', icon: ClipboardList, description: 'Suivi mensuel Cadence en lecture seule, réservé aux agents habilités.' },
       { name: 'Facturation Consommables', href: '/admin/consumables', icon: CheckCheck, description: 'Facture annuelle : 2€ HT / logement / mois d\'occupation.' },
       { name: 'Stats 2025 manquantes', href: '/admin/missing-2025-stats', icon: FileText, description: 'Voir les mois 2025 manquants par client.' },
       { name: 'Créer Facture (Pennylane)', href: '/admin/create-pennylane-invoice', icon: FilePlus, description: 'Créer une facture client via Pennylane.' },

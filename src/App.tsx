@@ -85,6 +85,7 @@ import ProspectSignupPage from "./pages/ProspectSignupPage";
 import ContractTerminatedBanner from "./components/ContractTerminatedBanner";
 import AdminNotificationsPage from "./pages/AdminNotificationsPage";
 import AdminBillingStatusPage from "./pages/AdminBillingStatusPage";
+import CadenceBillingChecklistPage from "./pages/CadenceBillingChecklistPage";
 import AdminConsumablesPage from "./pages/AdminConsumablesPage";
 import AdminKeyBoardPage from "./pages/AdminKeyBoardPage";
 import AdminKeynotePage from "./pages/AdminKeynotePage";
@@ -283,6 +284,7 @@ function App() {
                       <Route path="/admin/rehousing-note" element={<AdminRehousingNotePage />} /> {/* New route */}
                       <Route path="/admin/manual-stats" element={<AdminManualStatsPage />} /> {/* New route */}
                       <Route path="/admin/billing-status" element={<AdminBillingStatusPage />} /> {/* New route */}
+                      <Route path="/facturation/cadence" element={<CadenceBillingChecklistPage />} />
                       <Route path="/admin/consumables" element={<AdminConsumablesPage />} />
                       <Route path="/admin/key-board" element={<AdminKeyBoardPage />} />
                       <Route path="/admin/keynote" element={<AdminKeynotePage />} />

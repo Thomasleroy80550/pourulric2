@@ -16,11 +16,15 @@ interface StatementPdfPreviewDialogProps {
 function StatementPage({ page, number }: { page: CadencePage; number: number }) {
   return (
     <svg viewBox={`0 0 ${CADENCE_PAGE_WIDTH} ${CADENCE_PAGE_HEIGHT}`} role="img" aria-label={`Page ${number} du relevé`} className="block h-auto w-full min-w-[760px] bg-white shadow-sm ring-1 ring-slate-900/10" fontFamily="Helvetica, Arial, sans-serif">
-      {page.map((item, index) => item.kind === 'box' ? (
-        <rect key={index} x={item.x} y={item.y} width={item.width} height={item.height} rx={item.radius} fill={item.fill} />
-      ) : (
-        <text key={index} x={item.x} y={item.y} fill={item.color} fontSize={item.size * 25.4 / 72} fontWeight={item.bold ? 700 : 400} textAnchor={item.align === 'right' ? 'end' : 'start'} xmlSpace="preserve">{item.value}</text>
-      ))}
+      {page.map((item, index) => {
+        if (item.kind === 'box') {
+          return <rect key={index} x={item.x} y={item.y} width={item.width} height={item.height} rx={item.radius} fill={item.fill} />;
+        }
+        if (item.kind === 'stroke') {
+          return <polyline key={index} points={item.points.map(point => point.join(',')).join(' ')} fill="none" stroke={item.color} strokeWidth={item.width} strokeLinecap="round" strokeLinejoin="round" />;
+        }
+        return <text key={index} x={item.x} y={item.y} fill={item.color} fontSize={item.size * 25.4 / 72} fontWeight={item.bold ? 700 : 400} textAnchor={item.align === 'right' ? 'end' : 'start'} xmlSpace="preserve">{item.value}</text>;
+      })}
     </svg>
   );
 }

@@ -18,10 +18,10 @@ function StatementPage({ page, number }: { page: CadencePage; number: number }) 
     <svg viewBox={`0 0 ${CADENCE_PAGE_WIDTH} ${CADENCE_PAGE_HEIGHT}`} role="img" aria-label={`Page ${number} du relevé`} className="block h-auto w-full min-w-[760px] bg-white shadow-sm ring-1 ring-slate-900/10" fontFamily="Helvetica, Arial, sans-serif">
       {page.map((item, index) => {
         if (item.kind === 'box') {
-          return <rect key={index} x={item.x} y={item.y} width={item.width} height={item.height} rx={item.radius} fill={item.fill} />;
+          return <rect key={index} x={item.x} y={item.y} width={item.width} height={item.height} rx={item.radius} fill={item.fill} stroke={item.border} strokeWidth={0.25} />;
         }
-        if (item.kind === 'stroke') {
-          return <polyline key={index} points={item.points.map(point => point.join(',')).join(' ')} fill="none" stroke={item.color} strokeWidth={item.width} strokeLinecap="round" strokeLinejoin="round" />;
+        if (item.kind === 'image') {
+          return <image key={index} href={item.src} x={item.x} y={item.y} width={item.width} height={item.height} />;
         }
         return <text key={index} x={item.x} y={item.y} fill={item.color} fontSize={item.size * 25.4 / 72} fontWeight={item.bold ? 700 : 400} textAnchor={item.align === 'right' ? 'end' : 'start'} xmlSpace="preserve">{item.value}</text>;
       })}
@@ -34,18 +34,27 @@ export default function StatementPdfPreviewDialog({ statement, onClose, draft, p
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
+    let active = true;
     let url: string | undefined;
     setPreview(null);
     setFailed(false);
-    try {
-      const { pages, pdf } = prepareCadenceStatementPdf(statement, pendingCount);
-      if (!pendingCount) url = URL.createObjectURL(pdf.output('blob'));
-      setPreview({ pages, url });
-    } catch (error) {
-      console.error('Impossible de préparer le relevé Cadence :', error);
-      setFailed(true);
+
+    async function loadPreview() {
+      try {
+        const { pages, pdf } = await prepareCadenceStatementPdf(statement, pendingCount);
+        if (!active) return;
+        if (!pendingCount) url = URL.createObjectURL(pdf.output('blob'));
+        setPreview({ pages, url });
+      } catch (error) {
+        if (!active) return;
+        console.error('Impossible de préparer le relevé Cadence :', error);
+        setFailed(true);
+      }
     }
+
+    void loadPreview();
     return () => {
+      active = false;
       if (url) URL.revokeObjectURL(url);
     };
   }, [statement, pendingCount]);

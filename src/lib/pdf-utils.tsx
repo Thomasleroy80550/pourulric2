@@ -116,8 +116,8 @@ export const statementPdfFilename = (statement: StatementDocument) => {
 export const generateStatementPdf = async (statement: StatementDocument): Promise<File> => {
   const fileName = statementPdfFilename(statement);
   if (statement.totals?.reservationSource === 'cadence') {
-    const pdfBlob = prepareCadenceStatementPdf(statement).pdf.output('blob');
-    return new File([pdfBlob], fileName, { type: 'application/pdf' });
+    const { pdf } = await prepareCadenceStatementPdf(statement);
+    return new File([pdf.output('blob')], fileName, { type: 'application/pdf' });
   }
 
   return new Promise((resolve, reject) => {

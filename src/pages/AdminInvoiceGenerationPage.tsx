@@ -548,6 +548,15 @@ const AdminInvoiceGenerationPage: React.FC = () => {
                 </CardDescription>
               </CardHeader>
               <CardContent>
+                {cadenceEntries && cadenceEntries.length > processedData.length && (
+                  <Alert className="mb-4 border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100 [&>svg]:text-amber-600 dark:[&>svg]:text-amber-400">
+                    <AlertTriangle className="h-4 w-4" />
+                    <AlertTitle>Montants à compléter sur {cadenceEntries.length - processedData.length} séjour(s)</AlertTitle>
+                    <AlertDescription>
+                      Le détail des montants manquants ou non confirmés est indiqué sur chaque ligne. Complétez-les d’après vos décomptes : un montant inconnu n’est pas un zéro. L’aperçu partiel et les sous-totaux n’incluent que les séjours complets.
+                    </AlertDescription>
+                  </Alert>
+                )}
                 {bookingZeroFeeCount > 0 && (
                   <Alert variant="destructive" className="mb-4">
                     <AlertTriangle className="h-4 w-4" />

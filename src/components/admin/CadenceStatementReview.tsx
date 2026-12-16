@@ -28,8 +28,9 @@ export default function CadenceStatementReviewRow({ entry, disabled, onReview }:
   const [open, setOpen] = useState(false);
   const result = toProcessedCadenceStatement(entry);
   const amounts = entry.amounts;
-  const money = (value: number | null | undefined) => value == null
-    ? <span className="text-muted-foreground" aria-label="Non renseigné">—</span>
+  const missing = fields.filter(([key]) => amounts[key] === null && (key !== 'montantVerse' || entry.metadata.needsActualReceipt));
+  const money = (value: number | null | undefined, emptyLabel = "Montant non renseigné ou non confirmé") => value == null
+    ? <span className="text-muted-foreground" aria-label={emptyLabel} title={emptyLabel}>—</span>
     : euro.format(value);
 
   return (
@@ -45,6 +46,12 @@ export default function CadenceStatementReviewRow({ entry, disabled, onReview }:
               {result ? "Modifier" : "Compléter les montants"}
             </Button>
           </div>
+          {missing.length > 0 && (
+            <p className="mt-1 w-48 text-xs text-amber-800 dark:text-amber-300">
+              <span className="font-medium">À renseigner : </span>
+              {missing.map(([key, label]) => key === 'montantVerse' ? 'Encaissement réel' : label).join(' · ')}
+            </p>
+          )}
         </TableCell>
         <TableCell className="whitespace-nowrap">
           {entry.arrivee}
@@ -57,14 +64,14 @@ export default function CadenceStatementReviewRow({ entry, disabled, onReview }:
         <TableCell className="whitespace-nowrap">{money(amounts.prixSejour)}</TableCell>
         <TableCell className="whitespace-nowrap">{money(amounts.fraisMenage)}</TableCell>
         <TableCell className="whitespace-nowrap">{money(amounts.taxeDeSejour)}</TableCell>
-        <TableCell className="whitespace-nowrap">{money(result?.revenuGenere)}</TableCell>
+        <TableCell className="whitespace-nowrap">{money(result?.revenuGenere, "En attente des montants manquants")}</TableCell>
         <TableCell className="whitespace-nowrap">
-          {money(result?.montantVerse ?? amounts.montantVerse)}
+          {money(result?.montantVerse ?? amounts.montantVerse, entry.metadata.needsActualReceipt ? "Encaissement réel à renseigner" : "En attente des montants manquants")}
           {result?.cadence?.calculatedReceipt && <div className="text-muted-foreground">Calculé</div>}
         </TableCell>
         <TableCell className="whitespace-nowrap">{money(amounts.commissionPlateforme)}</TableCell>
         <TableCell className="whitespace-nowrap">{money(amounts.fraisPaiement)}</TableCell>
-        <TableCell className="whitespace-nowrap">{money(result?.commissionHelloKeys)}</TableCell>
+        <TableCell className="whitespace-nowrap">{money(result?.commissionHelloKeys, "En attente des montants manquants")}</TableCell>
       </TableRow>
       {open && <ReviewDialog entry={entry} onClose={() => setOpen(false)} onReview={onReview} />}
     </>
@@ -95,6 +102,12 @@ function ReviewDialog({ entry, onClose, onReview }: { entry: CadenceStatementEnt
           <DialogDescription>{entry.voyageur} · {entry.portail} · Départ le {entry.depart}. Complétez les montants manquants d’après vos décomptes. Saisissez 0 uniquement si le montant est nul.</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
+          {entry.metadata.reportedTotal != null && (
+            <p className="rounded-md border bg-muted/40 p-3 text-sm">
+              Total de la réservation communiqué par Cadence : <strong>{euro.format(entry.metadata.reportedTotal)}</strong>.
+              <span className="block text-muted-foreground">Ce total ne confirme pas le montant réellement encaissé et n’est pas utilisé à sa place.</span>
+            </p>
+          )}
           <div className="grid gap-3 sm:grid-cols-2">
             {fields.map(([key, label]) => {
               const id = `${prefix}-${key}`;

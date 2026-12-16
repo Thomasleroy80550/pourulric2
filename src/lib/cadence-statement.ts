@@ -24,6 +24,7 @@ export interface CadenceStatementMetadata {
   ownerStay: boolean;
   excludesTax: boolean;
   stripeFee: number | null;
+  reportedTotal?: number | null;
   commissionRate: number;
   needsActualReceipt?: boolean;
   calculatedReceipt?: boolean;
@@ -86,7 +87,10 @@ function toEntry(record: ImportedChannelReservation, property: string, commissio
   };
   const needsActualReceipt = !ownerStay && (reservation.source === "direct" || code === "DIRECT" || (reservation.stripe_payment_fee != null && stripeFee !== 0));
   return {
-    metadata: { id, property, ownerStay, excludesTax, commissionRate: ownerStay ? 0 : commissionRate, stripeFee, needsActualReceipt },
+    metadata: {
+      id, property, ownerStay, excludesTax, commissionRate: ownerStay ? 0 : commissionRate, stripeFee, needsActualReceipt,
+      reportedTotal: readCadenceStatementAmount(reservation.total_amount),
+    },
     arrivee, depart, portail,
     voyageur: typeof reservation.guest_name === "string" && reservation.guest_name.trim() ? reservation.guest_name.trim() : (ownerStay ? "Propriétaire" : "Voyageur"),
     nuits: differenceInCalendarDays(parseISO(depart), parseISO(arrivee)),

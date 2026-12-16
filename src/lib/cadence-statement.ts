@@ -21,6 +21,8 @@ export type CadenceStatementAmounts = {
 export interface CadenceStatementMetadata {
   id: string;
   property: string;
+  propertyId?: string;
+  agencyId?: string;
   ownerStay: boolean;
   excludesTax: boolean;
   stripeFee: number | null;
@@ -66,7 +68,7 @@ function readGuestCount(value: unknown): number | null {
 
 const platformNames: Record<string, string> = { AIR298: "Airbnb", BOO142: "Booking.com", HOM143: "Abritel", DIRECT: "Direct" };
 
-function toEntry(record: ImportedChannelReservation, property: string, commissionRate: number): CadenceStatementEntry {
+function toEntry(record: ImportedChannelReservation, assignment: { property_id: string; agency_id: string; property_name?: string | null }, commissionRate: number): CadenceStatementEntry {
   const id = record.reservation_id;
   const reservation = record.channel_reservations.payload;
   const { check_in: arrivee, check_out: depart, owner_stay: ownerStay } = reservation;
@@ -89,7 +91,8 @@ function toEntry(record: ImportedChannelReservation, property: string, commissio
   const needsActualReceipt = !ownerStay && (reservation.source === "direct" || code === "DIRECT" || (reservation.stripe_payment_fee != null && stripeFee !== 0));
   return {
     metadata: {
-      id, property, ownerStay, excludesTax, commissionRate: ownerStay ? 0 : commissionRate, stripeFee, needsActualReceipt,
+      id, property: assignment.property_name?.trim() || "Logement non nommé", propertyId: assignment.property_id, agencyId: assignment.agency_id,
+      ownerStay, excludesTax, commissionRate: ownerStay ? 0 : commissionRate, stripeFee, needsActualReceipt,
       reportedTotal: readCadenceStatementAmount(reservation.total_amount),
     },
     arrivee, depart, portail,
@@ -158,7 +161,7 @@ export async function loadCadenceStatementEntries(clientId: string, commissionRa
         if (status === "cancelled") continue;
         if (status !== "confirmed") throw new Error(`Statut Cadence à vérifier pour ${record.reservation_id}.`);
         if (entries.has(record.reservation_id)) throw new Error(`Réservation ${record.reservation_id} présente sur plusieurs logements.`);
-        entries.set(record.reservation_id, toEntry(record, assignment.property_name?.trim() || "Logement non nommé", commissionRate));
+        entries.set(record.reservation_id, toEntry(record, assignment, commissionRate));
       }
     } catch (error) {
       throw new Error(`${property} : ${error instanceof Error ? error.message : "Lecture Cadence impossible."}`);

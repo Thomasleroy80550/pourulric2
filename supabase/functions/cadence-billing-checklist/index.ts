@@ -1,6 +1,6 @@
 import { serve } from 'https://deno.land/std@0.190.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
-import { parseChecklist, scopeAndSortChecklist, type ChecklistRow } from './checklist.ts';
+import { parseChecklist, propertyKey, scopeAndSortChecklist, type ChecklistRow } from './checklist.ts';
 
 const endpoint = 'https://kbdjwnfpgwzbxskiaddg.supabase.co/functions/v1/owner-site-statement-checklist';
 const corsHeaders = {
@@ -74,7 +74,13 @@ serve(async request => {
     const scope = await loadScope();
     if (!scope.length) return json({ error: 'Habilitation de facturation Cadence requise.' }, 403);
     if (!snapshot) return json({ error: 'Cadence est indisponible et aucune liste n’a encore été enregistrée pour ce mois.' }, 503);
-    return json({ checklist: scopeAndSortChecklist(snapshot.checklist, scope), fetched_at: snapshot.fetched_at, stale });
+
+    const rows = scopeAndSortChecklist(snapshot.checklist, scope);
+    const { data: generatedProperties, error: statementError } = await db.rpc('get_cadence_generated_statement_properties', { p_agent_id: user.id, p_month: month });
+    const generated = !statementError && Array.isArray(generatedProperties) ? new Set(generatedProperties.map(propertyKey)) : null;
+    if (!generated) console.warn('[cadence-billing-checklist] Statement statuses unavailable', { month });
+    const checklist = rows.map(row => ({ ...row, statement_generated: generated ? generated.has(propertyKey(row)) : null }));
+    return json({ checklist, fetched_at: snapshot.fetched_at, stale });
   } catch (error) {
     console.error('[cadence-billing-checklist] Unable to serve checklist', { errorType: error instanceof Error ? error.name : 'Unknown' });
     return json({ error: 'La checklist Cadence ne peut pas être chargée pour le moment.' }, 503);

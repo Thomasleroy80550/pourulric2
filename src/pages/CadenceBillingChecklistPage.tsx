@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { format } from 'date-fns';
-import { ArrowLeft, ClipboardList, RefreshCw } from 'lucide-react';
+import { ArrowLeft, ClipboardList, FilePlus2, RefreshCw } from 'lucide-react';
 import { FunctionsHttpError } from '@supabase/supabase-js';
 import { useSession } from '@/components/SessionContextProvider';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -22,6 +22,7 @@ type Checklist = {
     owner_nights: number;
     missing_commissions: number;
     done: boolean;
+    statement_generated?: boolean | null;
   }[];
   fetched_at: string;
   stale: boolean;
@@ -76,20 +77,26 @@ function ChecklistTable({ month }: { month: string }) {
                 <TableHead className="text-right">Nuits propriétaire</TableHead>
                 <TableHead className="text-right">Commissions à vérifier</TableHead>
                 <TableHead>Statut Cadence</TableHead>
+                <TableHead>Relevé Hello Keys</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {data.checklist.map(row => (
-                <TableRow key={`${row.agency_id}:${row.property_id}`}>
+                <TableRow key={`${row.agency_id}:${row.property_id}`} className={row.statement_generated ? 'bg-emerald-50/80 hover:bg-emerald-100/70 dark:bg-emerald-950/25 dark:hover:bg-emerald-950/45' : undefined}>
                   <TableCell className="font-medium">{row.property_name || row.property_id}</TableCell>
                   <TableCell>{row.agency_id}</TableCell>
                   <TableCell className="text-right tabular-nums">{row.departures}</TableCell>
                   <TableCell className="text-right tabular-nums">{row.owner_nights}</TableCell>
                   <TableCell className="text-right tabular-nums">{row.missing_commissions}</TableCell>
                   <TableCell className="whitespace-nowrap"><Badge variant={row.done ? 'secondary' : 'outline'}>{row.done ? 'Traité' : 'Non traité'}</Badge></TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    {row.statement_generated ? (
+                      <Badge variant="outline" className="border-emerald-300 bg-emerald-100 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200">Relevé généré</Badge>
+                    ) : <span className="text-sm text-muted-foreground">{row.statement_generated === false ? 'Non généré' : 'Non vérifié'}</span>}
+                  </TableCell>
                 </TableRow>
               ))}
-              {!data.checklist.length && <TableRow><TableCell colSpan={6} className="py-8 text-center text-muted-foreground">Aucun départ voyageur ni nuit propriétaire dans votre périmètre ce mois-ci.</TableCell></TableRow>}
+              {!data.checklist.length && <TableRow><TableCell colSpan={7} className="py-8 text-center text-muted-foreground">Aucun départ voyageur ni nuit propriétaire dans votre périmètre ce mois-ci.</TableCell></TableRow>}
             </TableBody>
           </Table>
         </div>
@@ -102,10 +109,18 @@ export default function CadenceBillingChecklistPage() {
   const { session, profile, loading } = useSession();
   const [month, setMonth] = useState(() => format(new Date(), 'yyyy-MM'));
   const validMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
+  const isAdmin = profile?.role === 'admin';
 
   return (
     <main className="container mx-auto max-w-6xl space-y-5 px-4 py-6 sm:py-10">
-      <Button variant="ghost" size="sm" asChild><Link to={profile?.role === 'admin' ? '/admin/billing-status' : '/'}><ArrowLeft className="mr-2 h-4 w-4" />{profile?.role === 'admin' ? 'Statuts de facturation' : 'Retour à l’accueil'}</Link></Button>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Button variant="ghost" size="sm" asChild><Link to={isAdmin ? '/admin/billing-status' : '/'}><ArrowLeft className="mr-2 h-4 w-4" />{isAdmin ? 'Statuts de facturation' : 'Retour à l’accueil'}</Link></Button>
+        {session && isAdmin && (
+          <Button asChild size="sm">
+            <Link to="/admin/invoice-generation"><FilePlus2 className="mr-2 h-4 w-4" aria-hidden="true" /> Générer le relevé</Link>
+          </Button>
+        )}
+      </div>
       <Card>
         <CardHeader>
           <div className="flex flex-wrap items-baseline gap-2">

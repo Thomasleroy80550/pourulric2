@@ -11,7 +11,7 @@ export type ChecklistRow = {
 type PropertyScope = Pick<ChecklistRow, 'agency_id' | 'property_id'>;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
-const propertyKey = ({ agency_id, property_id }: PropertyScope) => JSON.stringify([agency_id, property_id.toLowerCase()]);
+export const propertyKey = ({ agency_id, property_id }: PropertyScope) => JSON.stringify([agency_id, property_id.toLowerCase()]);
 
 export function parseChecklist(payload: unknown, month: string): ChecklistRow[] {
   if (!payload || typeof payload !== 'object') throw new Error('invalid-payload');

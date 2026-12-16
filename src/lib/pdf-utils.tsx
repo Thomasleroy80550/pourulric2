@@ -1,5 +1,5 @@
 import React from 'react';
-import { SavedInvoice } from '@/lib/admin-api';
+import type { StatementDocument } from '@/lib/admin-api';
 import StatementPrintLayout from '@/components/StatementPrintLayout';
 import PerformanceSummaryPrintLayout from '@/components/PerformanceSummaryPrintLayout';
 import HivernageRequestPrintLayout from '@/components/HivernageRequestPrintLayout';
@@ -10,6 +10,7 @@ import jsPDF from 'jspdf';
 import CguvPrintLayout from '@/components/CguvPrintLayout';
 import CGUV_HTML_CONTENT from '@/assets/cguv.html?raw';
 import type { TechnicalReport, TechnicalReportUpdate } from '@/lib/technical-reports-api';
+import { prepareCadenceStatementPdf } from './cadence-statement-pdf';
 
 /**
  * Génère le PDF d'un rapport d'incident et retourne le contenu jsPDF prêt à l'emploi.
@@ -107,7 +108,18 @@ export const downloadIncidentReportPdf = async (report: TechnicalReport, updates
   pdf.save(buildIncidentReportFileName(report));
 };
 
-export const generateStatementPdf = (statement: SavedInvoice): Promise<File> => {
+export const statementPdfFilename = (statement: StatementDocument) => {
+  const clientName = statement.profiles ? `${statement.profiles.first_name}_${statement.profiles.last_name}` : 'Client';
+  return `Releve_${clientName}_${statement.period.replace(/\s/g, '_')}.pdf`;
+};
+
+export const generateStatementPdf = async (statement: StatementDocument): Promise<File> => {
+  const fileName = statementPdfFilename(statement);
+  if (statement.totals?.reservationSource === 'cadence') {
+    const pdfBlob = prepareCadenceStatementPdf(statement).pdf.output('blob');
+    return new File([pdfBlob], fileName, { type: 'application/pdf' });
+  }
+
   return new Promise((resolve, reject) => {
     const container = document.createElement('div');
     container.style.position = 'absolute';
@@ -162,9 +174,6 @@ export const generateStatementPdf = (statement: SavedInvoice): Promise<File> => 
           pdf.addImage(imgData, 'JPEG', 0, position, pdfWidth, imgHeight);
           heightLeft -= pdfHeight;
         }
-        
-        const clientName = statement.profiles ? `${statement.profiles.first_name}_${statement.profiles.last_name}` : 'Client';
-        const fileName = `Releve_${clientName}_${statement.period.replace(/\s/g, '_')}.pdf`;
 
         const pdfBlob = pdf.output('blob');
         const pdfFile = new File([pdfBlob], fileName, { type: 'application/pdf' });

@@ -10,6 +10,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { SavedInvoice } from '@/lib/admin-api';
 import StatementPrintLayout from './StatementPrintLayout';
+import StatementPdfPreviewDialog from './StatementPdfPreviewDialog';
 import { Download, Loader2 } from 'lucide-react';
 import jsPDF from 'jspdf';
 import html2canvas from 'html2canvas';
@@ -25,6 +26,9 @@ const StatementDetailsDialog: React.FC<StatementDetailsDialogProps> = ({ isOpen,
   const [isDownloading, setIsDownloading] = useState(false);
 
   if (!statement) return null;
+  if (statement.totals?.reservationSource === 'cadence') {
+    return isOpen ? <StatementPdfPreviewDialog statement={statement} onClose={() => onOpenChange(false)} /> : null;
+  }
 
   const handleDownloadPdf = async () => {
     const statementElement = document.getElementById('statement-to-print');

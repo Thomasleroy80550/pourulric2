@@ -38,7 +38,10 @@ export interface SavedInvoice {
   paid_at?: string | null;
 }
 
+export type StatementDocument = Pick<SavedInvoice, 'period' | 'invoice_data' | 'totals' | 'profiles' | 'admin_comment'>;
+
 export interface InvoiceTotals {
+  reservationSource?: 'cadence';
   totalCommission: number;
   totalPrixSejour: number;
   totalFraisMenage: number; // This is from reservations
@@ -1268,6 +1271,7 @@ export async function getTransferSummaries(): Promise<UserTransferSummary[]> {
   const userSummariesMap = new Map<string, UserTransferSummary>();
 
   invoices.forEach(invoice => {
+    if (invoice.totals?.reservationSource === 'cadence') return;
     const userId = invoice.user_id;
     const profile = Array.isArray(invoice.profiles) ? invoice.profiles[0] : invoice.profiles;
     const firstName = profile?.first_name || 'N/A';

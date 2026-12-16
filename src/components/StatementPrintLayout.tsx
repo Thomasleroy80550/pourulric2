@@ -1,9 +1,10 @@
 import React from 'react';
-import { SavedInvoice } from '@/lib/admin-api';
+import type { StatementDocument } from '@/lib/admin-api';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFooter } from '@/components/ui/table';
+import { calculateStatementBalance } from '@/lib/statement-calculation';
 
 interface StatementPrintLayoutProps {
-  statement: SavedInvoice;
+  statement: StatementDocument;
 }
 
 const toNumber = (value: any): number => {
@@ -35,12 +36,15 @@ const StatementPrintLayout: React.FC<StatementPrintLayoutProps> = ({ statement }
   const totalFraisMenage = totals.totalFraisMenage || 0; // This is from reservations
   const totalTaxeDeSejour = totals.totalTaxeDeSejour || 0;
   const ownerCleaningFee = totals.ownerCleaningFee || 0; // New field
-  
-  // Calculate totalFacture with a fallback for older records that might not have this field
-  const totalFacture = totals.totalFacture !== undefined ? totals.totalFacture : (totalCommission + totalFraisMenage + ownerCleaningFee); // Updated calculation
-  
-  // The final, correct calculation for the owner's payout, starting from the total amount transferred
-  const netToPay = totalMontantVerse - totalTaxeDeSejour - totalFraisMenage - totalCommission - ownerCleaningFee; // Updated calculation
+  const includesCalculatedReceipts = invoiceData.some(row => row.cadence?.calculatedReceipt === true);
+  const { totalFacture: calculatedFacture, netToPay } = calculateStatementBalance({
+    montantVerse: totalMontantVerse,
+    taxeDeSejour: totalTaxeDeSejour,
+    fraisMenage: totalFraisMenage,
+    commissionHelloKeys: totalCommission,
+    ownerCleaningFee,
+  });
+  const totalFacture = totals.totalFacture !== undefined ? totals.totalFacture : calculatedFacture;
 
   const transferDetails = totals.transferDetails;
 
@@ -78,9 +82,10 @@ const StatementPrintLayout: React.FC<StatementPrintLayoutProps> = ({ statement }
           <h2 className="text-lg font-semibold mb-4 text-gray-800">Résumé de votre relevé</h2>
           <div className="space-y-3">
             <div className="flex justify-between items-center">
-              <p className="text-gray-600">Total perçu des plateformes</p>
+              <p className="text-gray-600">{includesCalculatedReceipts ? 'Total des encaissements saisis ou calculés' : 'Total perçu des plateformes'}</p>
               <p className="font-semibold text-lg">{totalMontantVerse.toFixed(2)}€</p>
             </div>
+            {includesCalculatedReceipts && <p className="text-sm text-gray-500">Certains montants sont calculés à partir des réservations et des frais plateforme et ne valent pas confirmation bancaire.</p>}
             <div className="flex justify-between items-center">
               <p className="text-gray-600">Total de notre facture</p>
               <p className="font-semibold text-lg text-red-600">- {totalFacture.toFixed(2)}€ TTC</p>
@@ -186,7 +191,7 @@ const StatementPrintLayout: React.FC<StatementPrintLayoutProps> = ({ statement }
       </div>
 
       {/* Transfers Section */}
-      {transferDetails && transferDetails.sources && (
+      {totals.reservationSource !== 'cadence' && transferDetails && transferDetails.sources && (
         <div className="mb-8">
           <h2 className="text-xl font-semibold mb-4">Virements à effectuer</h2>
           <p className="text-sm italic text-gray-600 mb-4">

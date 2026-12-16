@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { getAllProfiles, addManualStatements, getInvoicesByUserId, deleteManualInvoice } from '@/lib/admin-api';
-import { UserProfile } from '@/lib/profile-api';
+import type { UserProfile } from '@/lib/admin-api';
 import { toast } from 'sonner';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Command, CommandInput, CommandEmpty, CommandGroup, CommandItem, CommandList } from '@/components/ui/command';

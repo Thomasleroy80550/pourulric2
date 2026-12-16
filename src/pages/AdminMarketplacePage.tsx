@@ -40,18 +40,18 @@ const AdminMarketplacePage = () => {
   const addMutation = useMutation({
     mutationFn: addServiceProvider,
     ...mutationOptions,
-    onSuccess: (...args) => {
+    onSuccess: () => {
       toast.success('Prestataire ajouté avec succès !');
-      mutationOptions.onSuccess(...args);
+      mutationOptions.onSuccess();
     },
   });
 
   const updateMutation = useMutation({
     mutationFn: ({ id, updates }: { id: string; updates: ServiceProviderInsert }) => updateServiceProvider(id, updates),
     ...mutationOptions,
-    onSuccess: (...args) => {
+    onSuccess: () => {
       toast.success('Prestataire mis à jour avec succès !');
-      mutationOptions.onSuccess(...args);
+      mutationOptions.onSuccess();
     },
   });
 

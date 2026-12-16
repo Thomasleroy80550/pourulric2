@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 import { storeBeyondLinked } from "./beyond.ts";
+import { isReservationId, normalizeReservationPayload } from "./reservation-payload.ts";
 
 const reservationsEndpoint = "https://kbdjwnfpgwzbxskiaddg.supabase.co/functions/v1/owner-site-reservations";
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -33,6 +34,9 @@ async function source(db: SupabaseClient, assignmentId: unknown, userId: string,
 function jobResponse(job: Record<string, unknown>) {
   return { job_id: job.id, status: job.status, pages: job.page_count, reservation_count: job.reservation_count };
 }
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
 
 async function fetchPage(job: Record<string, unknown>) {
   const key = Deno.env.get("OWNER_SITE_PROPERTIES_API_KEY")?.trim();
@@ -44,34 +48,102 @@ async function fetchPage(job: Record<string, unknown>) {
   if (job.sync_from) url.searchParams.set("from", String(job.sync_from));
   if (job.sync_to) url.searchParams.set("to", String(job.sync_to));
   const response = await fetch(url, {
-    method: "GET", headers: { "x-api-key": key, Accept: "application/json" }, signal: AbortSignal.timeout(20000),
+    method: "GET", headers: { "x-api-key": key, Accept: "application/json" }, signal: AbortSignal.timeout(20000), redirect: "error",
   });
   console.info("[owner-channel-proxy] reservations upstream response", { status: response.status, propertyId: job.property_id });
   if (response.status === 401) throw new ReservationRequestError(401, "Clé privée du channel invalide ou expirée.");
   if (response.status === 404) throw new ReservationRequestError(404, "Logement absent ou supprimé. Le dernier import est conservé.");
-  if (response.status === 429) throw new ReservationRequestError(429, "Quota commun du channel atteint. Réessayez dans 60 secondes ; le dernier import reste disponible.");
+  if (response.status === 429) throw new ReservationRequestError(429, "Quota commun Cadence de 120 appels/minute atteint. Réessayez dans 60 secondes ; le dernier import reste disponible.");
   if (!response.ok) throw new ReservationRequestError(502, "API réservations indisponible. Aucune donnée importée n’a été supprimée.");
-  const data = await response.json();
-  if (typeof data.property_id !== "string" || data.property_id.toLowerCase() !== job.property_id ||
-      data.agency_id !== job.agency_id || data.environment !== job.environment) {
+  const invalidPage = "Réponse réservations non conforme au contrat API. Le dernier import est conservé.";
+  const data: unknown = await response.json().catch(() => null);
+  if (!isRecord(data)) throw new ReservationRequestError(502, invalidPage);
+  const { reservations, property_id, agency_id, environment, fetched_at } = data;
+  if (typeof property_id !== "string" || property_id.toLowerCase() !== job.property_id ||
+      typeof agency_id !== "string" || agency_id !== job.agency_id || environment !== job.environment) {
     throw new ReservationRequestError(403, "Le logement, l’agence ou l’environnement ne correspond pas à l’attribution. Import refusé.");
   }
-  if (!Array.isArray(data.reservations) || data.reservations.length > 100 ||
-      !(data.next_cursor === null || (typeof data.next_cursor === "string" && data.next_cursor.length > 0 && data.next_cursor.length <= 4096)) ||
-      typeof data.fetched_at !== "string" || Number.isNaN(Date.parse(data.fetched_at)) ||
-      data.reservations.some((record: Record<string, unknown>) => !record || typeof record !== "object" || Array.isArray(record) ||
-        typeof record.id !== "string" || !/^(np_|hist_|direct_).+/.test(record.id) || record.id.length > 512 ||
-        (record.property_id != null && (typeof record.property_id !== "string" || record.property_id.toLowerCase() !== job.property_id)))) {
-    throw new ReservationRequestError(502, "Réponse réservations non conforme au contrat API. Le dernier import est conservé.");
+  const nextCursor = data.next_cursor;
+  if (!Array.isArray(reservations) || reservations.length > 100 ||
+      (nextCursor !== null && (typeof nextCursor !== "string" || nextCursor.length === 0 || nextCursor.length > 4096)) ||
+      typeof fetched_at !== "string" || Number.isNaN(Date.parse(fetched_at))) {
+    throw new ReservationRequestError(502, invalidPage);
   }
-  const unique = new Map<string, Record<string, unknown>>();
-  data.reservations.forEach((record: Record<string, unknown>) => unique.set(String(record.id), record));
-  // Only field names are logged, never guest values or the private key.
+  const raw = new Map<string, Record<string, unknown>>();
+  for (const record of reservations as unknown[]) {
+    if (!isRecord(record) || !isReservationId(record.id) ||
+        (record.property_id != null && (typeof record.property_id !== "string" || record.property_id.toLowerCase() !== job.property_id)) ||
+        (record.agency_id != null && record.agency_id !== agency_id)) {
+      throw new ReservationRequestError(502, invalidPage);
+    }
+    raw.set(record.id, record);
+  }
+  const rawReservations = Array.from(raw.values());
+  // Only field names are logged, never guest or payment values or the private key.
   console.info("[owner-channel-proxy] reservations page validated", {
-    count: unique.size, hasNextPage: data.next_cursor !== null,
-    fields: data.reservations[0] ? Object.keys(data.reservations[0]) : [],
+    count: raw.size, hasNextPage: nextCursor !== null,
+    fields: Array.from(new Set(rawReservations.flatMap(record => Object.keys(record)))).sort().slice(0, 64),
   });
-  return { reservations: Array.from(unique.values()), next_cursor: data.next_cursor, fetched_at: data.fetched_at };
+  return {
+    reservations: rawReservations.map(record => normalizeReservationPayload(record, agency_id)),
+    rawReservations,
+    next_cursor: typeof nextCursor === "string" ? nextCursor : null,
+    fetched_at,
+  };
+}
+
+async function getReservationSample(db: SupabaseClient, body: Record<string, unknown>) {
+  const { from, to } = period(body);
+  const requestedId = body.reservation_id;
+  const reservationId = typeof requestedId === "string" ? requestedId.trim() : null;
+  const bareUuid = reservationId && uuid.test(reservationId) ? reservationId.toLowerCase() : null;
+  if (requestedId != null && !bareUuid && !isReservationId(reservationId)) {
+    throw new ReservationRequestError(400, "Saisissez un UUID ou un ID Cadence complet (np_, hist_ ou direct_).");
+  }
+  const fields = "id,property_id,agency_id,environment,payload,source_fetched_at,imported_at";
+  let query = db.from("channel_reservations")
+    .select(reservationId ? fields : `${fields},channel_reservation_scope_entries!inner()` as const)
+    .eq("environment", "production");
+  if (bareUuid) {
+    query = query.in("id", [`np_${bareUuid}`, `hist_${bareUuid}`, `direct_${bareUuid}`]);
+  } else if (reservationId) {
+    query = query.eq("id", reservationId);
+  } else {
+    query = query.eq("payload->>status", "confirmed").eq("channel_reservation_scope_entries.is_active", true);
+  }
+  if (from) query = query.gte("payload->>check_out", from);
+  if (to) query = query.lt("payload->>check_out", to);
+  const { data: matches, error } = await query
+    .order("source_fetched_at", { ascending: false }).order("imported_at", { ascending: false }).order("id").limit(reservationId ? 2 : 1);
+  if (error) throw error;
+  if (matches.length > 1) {
+    throw new ReservationRequestError(409, bareUuid
+      ? "Plusieurs réservations correspondent à cet UUID. Saisissez l’ID Cadence avec son préfixe."
+      : "Cet ID apparaît sur plusieurs logements. Ouvrez le diagnostic du logement concerné.");
+  }
+  const sample = matches[0];
+  if (!sample) return { sample: null };
+
+  const { data: link, error: linkError } = await db.from("channel_property_assignments").select("id,property_name")
+    .eq("property_id", sample.property_id).eq("agency_id", sample.agency_id).eq("environment", sample.environment)
+    .order("id").limit(1).maybeSingle();
+  if (linkError) throw linkError;
+  const mapping = { assignment_id: link?.id ?? null, property_name: link?.property_name ?? null };
+  if (body.live !== true) {
+    return { sample: { ...mapping, reservation: sample.payload, fetched_at: sample.source_fetched_at, imported_at: sample.imported_at } };
+  }
+  if (!link) throw new ReservationRequestError(404, "Le logement de cette réservation n’est plus attribué.");
+
+  const { check_in, check_out } = sample.payload;
+  const stay = validDate(check_in) && validDate(check_out) && check_in < check_out ? { sync_from: check_in, sync_to: check_out } : {};
+  const page = await fetchPage({ property_id: sample.property_id, agency_id: sample.agency_id, environment: sample.environment, ...stay });
+  const reservation = page.rawReservations.find(record => record.id === sample.id);
+  if (!reservation) return { sample: null };
+  const departure = reservation.check_out;
+  if ((from || to) && (!validDate(departure) || (from && departure < from) || (to && departure >= to))) {
+    return { sample: null };
+  }
+  return { sample: { ...mapping, reservation, fetched_at: page.fetched_at, imported_at: null } };
 }
 
 export async function handleReservations(
@@ -81,6 +153,7 @@ export async function handleReservations(
   isAdmin: boolean,
   propertyDetail: (params: Record<string, string>) => Promise<{ agency_id: string; environment: string; properties: { id: string }[] }>,
 ) {
+  if (body.action === "reservation_sample") return getReservationSample(db, body);
   if (body.action === "reservation_sources") {
     if (body.cursor != null && (typeof body.cursor !== "string" || !uuid.test(body.cursor))) throw new ReservationRequestError(400, "Curseur invalide.");
     let query = db.from("channel_property_assignments").select("*, profiles(first_name,last_name), user_rooms(id,room_id,room_name)").order("id").limit(100);
@@ -137,6 +210,13 @@ export async function handleReservations(
         return { job_id: "", status: "completed", pages: 0, reservation_count: 0 };
       }
     }
+    if (body.restart !== true) {
+      const { data: pending, error } = await db.from("channel_reservation_sync_jobs").select("*")
+        .eq("assignment_id", link.id).eq("requested_by", userId).eq("scope_key", dates.key).eq("status", "syncing")
+        .order("created_at", { ascending: false }).limit(1).maybeSingle();
+      if (error) throw error;
+      if (pending) return jobResponse(pending);
+    }
     const detail = await propertyDetail({ property_id: link.property_id });
     if (detail.agency_id !== link.agency_id || detail.environment !== link.environment ||
         !detail.properties.some(property => property.id.toLowerCase() === link.property_id)) {
@@ -155,12 +235,6 @@ export async function handleReservations(
       const { error } = await db.from("channel_reservation_sync_jobs").delete().eq("assignment_id", link.id)
         .eq("requested_by", userId).eq("scope_key", dates.key).eq("status", "syncing");
       if (error) throw error;
-    } else {
-      const { data: pending, error } = await db.from("channel_reservation_sync_jobs").select("*")
-        .eq("assignment_id", link.id).eq("requested_by", userId).eq("scope_key", dates.key).eq("status", "syncing")
-        .order("created_at", { ascending: false }).limit(1).maybeSingle();
-      if (error) throw error;
-      if (pending) return jobResponse(pending);
     }
     const { data: job, error } = await db.from("channel_reservation_sync_jobs").insert({
       assignment_id: link.id, requested_by: userId, property_id: link.property_id, agency_id: link.agency_id,

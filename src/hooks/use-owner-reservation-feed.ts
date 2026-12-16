@@ -9,6 +9,7 @@ import {
 import { ChannelApiError } from "@/lib/owner-channel-api";
 import { channelRoom, displayChannelBlock, displayChannelReservation, mergeOwnerReservationDisplay } from "@/lib/owner-reservation-display";
 import { getChannelBlocks, type ChannelBlock } from "@/lib/channel-features-api";
+import { selectCadenceStays } from "@/lib/cadence-stays";
 import type { KrossbookingReservation } from "@/lib/krossbooking";
 import type { UserRoom } from "@/lib/user-room-api";
 
@@ -109,7 +110,8 @@ export function useOwnerReservationFeed(legacyRooms: UserRoom[] = emptyRooms, le
     const channelReservations = (cache.data || []).flatMap(item => {
       const source = sources.data?.find(source => source.id === item.assignmentId);
       if (!source) return [];
-      return item.records.map(record => displayChannelReservation(record, source)).filter((record): record is KrossbookingReservation => record !== null);
+      return selectCadenceStays(item.records).map(record => displayChannelReservation(record, source))
+        .filter((record): record is KrossbookingReservation => record !== null);
     });
     const channelBlocks = (blocks.data || []).flatMap(item => {
       const source = sources.data?.find(source => source.id === item.assignmentId);

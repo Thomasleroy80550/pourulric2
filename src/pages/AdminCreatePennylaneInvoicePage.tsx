@@ -17,7 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { DatePicker } from '@/components/ui/date-picker';
 import { Switch } from '@/components/ui/switch';
 import { getAllProfiles } from '@/lib/admin-api';
-import { UserProfile } from '@/lib/profile-api';
+import type { UserProfile } from '@/lib/admin-api';
 import { createPennylaneInvoice, PennylaneInvoicePayload } from '@/lib/pennylane-api';
 
 const vatRates = [

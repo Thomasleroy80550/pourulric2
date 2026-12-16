@@ -23,6 +23,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { getAllModuleActivationRequests, ModuleActivationRequest } from '@/lib/module-activation-api';
 import { toast } from "sonner";
 import NewsFeed from '@/components/admin/NewsFeed';
+import AdminCadenceReservationSample from '@/components/admin/AdminCadenceReservationSample';
 import ReviewsEmbedPanel from '@/components/reviews/ReviewsEmbedPanel';
 import { supabase } from "@/integrations/supabase/client";
 
@@ -284,7 +285,10 @@ const AdminDashboardPage: React.FC = () => {
     </Table>
   );
 
-  if (error) return <AdminLayout><Alert variant="destructive"><AlertTitle>Erreur</AlertTitle><AlertDescription>{error}</AlertDescription></Alert></AdminLayout>;
+  if (error) return <AdminLayout><div className="space-y-6">
+    <AdminCadenceReservationSample key={profile?.id} />
+    <Alert variant="destructive"><AlertTitle>Erreur</AlertTitle><AlertDescription>{error}</AlertDescription></Alert>
+  </div></AdminLayout>;
 
   return (
     <AdminLayout>
@@ -294,6 +298,7 @@ const AdminDashboardPage: React.FC = () => {
           <p className="text-gray-600 dark:text-gray-400 mt-1">Bienvenue sur votre tableau de bord centralisé.</p>
         </div>
 
+        <AdminCadenceReservationSample key={profile?.id} />
         <Button asChild variant="outline"><Link to="/admin/wallet">Gérer les Wallets et les parrainages</Link></Button>
         <ReviewsEmbedPanel />
 

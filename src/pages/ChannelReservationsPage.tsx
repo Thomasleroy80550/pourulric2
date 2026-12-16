@@ -120,7 +120,7 @@ export default function ChannelReservationsPage() {
       while (mounted.current && requestIdentity === identityRef.current) {
         setProgress(current);
         if (current.status === "completed") {
-          toast.success(`Import complet : ${current.reservation_count} réservation(s), annulations comprises.`);
+          toast.success(`Import complet : ${current.reservation_count} ligne(s) source, annulations comprises.`);
           await reloadCache();
           break;
         }
@@ -146,13 +146,13 @@ export default function ChannelReservationsPage() {
         {!validPeriod && <p role="alert" className="text-sm text-destructive">La fin exclusive doit être après le début.</p>}
         <div className="flex flex-wrap gap-2"><Button disabled={disabled || !!retryAt || !assignmentId || !validPeriod} onClick={() => synchronize(false)}>{syncing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}{progress?.status === "syncing" ? "Reprendre l’import" : "Synchroniser les réservations"}</Button>{progress?.status === "syncing" && !syncing && <Button variant="outline" disabled={loading || !!retryAt} onClick={() => synchronize(true)}>Recommencer l’import</Button>}<Button variant="outline" disabled={disabled || !assignmentId || !validPeriod} onClick={refresh}>Recharger la copie importée</Button></div>
         {retryAt > 0 && <p role="status" className="text-sm text-muted-foreground">Quota commun logements + réservations atteint. Reprise possible après 60 secondes ; les données précédentes restent disponibles.</p>}
-        {progress && <p role="status" className="text-sm text-muted-foreground">{progress.pages} page(s) reçue(s) · {progress.reservation_count} réservation(s) · {progress.status === "completed" ? "Import publié" : "Import temporaire, non publié"}</p>}
+        {progress && <p role="status" className="text-sm text-muted-foreground">{progress.pages} page(s) reçue(s) · {progress.reservation_count} ligne(s) source · {progress.status === "completed" ? "Import publié" : "Import temporaire, non publié"}</p>}
         {!loading && !sources.length && <p className="text-sm text-muted-foreground">Aucun logement attribué. Un administrateur doit d’abord réaliser le mapping dans l’onboarding.</p>}
       </CardContent></Card>
-      {assignmentId && <Card><CardHeader><CardTitle className="text-lg">Copie importée · {reservations.length} réservation(s) affichée(s)</CardTitle></CardHeader><CardContent className="space-y-4">
+      {assignmentId && <Card><CardHeader><CardTitle className="text-lg">Copie importée · {reservations.length} ligne(s) source affichée(s)</CardTitle></CardHeader><CardContent className="space-y-4">
         {metadata ? <div className="space-y-1 text-xs text-muted-foreground"><p>Dernier import complet sur ce site : {new Date(metadata.imported_at).toLocaleString("fr-FR")}</p><p>Lecture de l’API (fetched_at) : {new Date(metadata.fetched_at).toLocaleString("fr-FR")}</p><p>fetched_at est la date de lecture de l’export, pas la date de synchronisation NextPax. Les données proviennent des dernières réservations synchronisées localement sur le channel.</p></div> : <p className="text-sm text-muted-foreground">Aucun import complet pour ce logement et cette période. Lancez la synchronisation.</p>}
         <div className="flex items-center gap-2"><Checkbox id="include-inactive-reservations" checked={includeInactive} disabled={disabled} onCheckedChange={value => setIncludeInactive(value === true)} /><Label htmlFor="include-inactive-reservations">Afficher aussi les réservations disparues de ce périmètre</Label></div>
-        <p className="text-xs text-muted-foreground">Les réservations annulées sont conservées avec leur statut source. « Disparue de ce périmètre » n’est pas un statut d’annulation.</p>
+        <p className="text-xs text-muted-foreground">Les annulations et les lignes liées sont conservées pour contrôle. Les frais provisoires ne sont pas des frais définitifs, et le net Stripe n’est pas le reversement propriétaire.</p>
         <ChannelReservationRecords reservations={reservations} />
         {metadata && !loading && !reservations.length && <p className="text-sm text-muted-foreground">Aucune réservation dans le dernier import pour cette période et ce filtre.</p>}
         {cursor && <Button variant="outline" disabled={disabled} onClick={more}>Afficher les 100 suivantes</Button>}

@@ -37,6 +37,7 @@ export interface ChannelAssignment {
   property_id: string;
   agency_id: string;
   environment: string;
+  property_name?: string | null;
   user_room_id?: string | null;
   beyond_linked?: boolean;
 }

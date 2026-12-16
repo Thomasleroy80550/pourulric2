@@ -5,8 +5,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
-import { getAllProfiles, listStripeAccounts, updateUser, StripeAccount } from '@/lib/admin-api';
-import { UserProfile } from '@/lib/profile-api';
+import { getAllProfiles, listStripeAccounts, updateUser, type StripeAccount, type UserProfile } from '@/lib/admin-api';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Loader2, Link2, CheckCircle2 } from 'lucide-react';
 

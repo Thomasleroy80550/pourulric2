@@ -22,6 +22,7 @@ interface TransferRow {
 }
 
 const getAmountsBySource = (statement: SavedInvoice): { [source: string]: number } => {
+  if (statement.totals?.reservationSource === 'cadence') return {};
   const sources = statement.totals?.transferDetails?.sources;
   if (sources && Object.keys(sources).length > 0) {
     return Object.fromEntries(

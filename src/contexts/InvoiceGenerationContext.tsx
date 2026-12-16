@@ -1,11 +1,15 @@
-import React, { createContext, useState, useContext, useCallback, ReactNode, useMemo } from 'react';
+import React, { createContext, useState, useContext, useCallback, ReactNode, useMemo, useRef } from 'react';
 import * as XLSX from 'xlsx';
 import { toast } from 'sonner';
-import { UserProfile } from '@/lib/profile-api';
-import { saveInvoice, sendStatementByEmail, sendStatementDataToMakeWebhook, updateInvoice, SavedInvoice, getAllUserRooms } from '@/lib/admin-api';
+import { getProfileById } from '@/lib/profile-api';
+import { saveInvoice, sendStatementByEmail, sendStatementDataToMakeWebhook, updateInvoice, type InvoiceTotals, type SavedInvoice, getAllUserRooms } from '@/lib/admin-api';
 import { fetchKrossbookingReservationsForAdminRooms } from '@/lib/krossbooking';
 import { uploadStatementPdf } from '@/lib/storage-api';
 import { generateStatementPdf } from '@/lib/pdf-utils';
+import { calculateStatementReservation } from '@/lib/statement-calculation';
+import { loadCadenceStatementEntries, restoreCadenceStatementEntry, toProcessedCadenceStatement, type CadenceStatementAmounts, type CadenceStatementEntry, type CadenceStatementMetadata } from '@/lib/cadence-statement';
+import type { StatementOccupancy } from '@/lib/statement-occupancy';
+import { supabase } from '@/integrations/supabase/client';
 import { addDays, format, parseISO, differenceInCalendarDays, isValid, startOfMonth, endOfMonth } from 'date-fns';
 
 // Alpha: mapping des mois français vers un index (0-11) pour interpréter la période
@@ -36,6 +40,7 @@ export interface ProcessedReservation {
   depart: string;
   nuits: number;
   voyageurs: number;
+  occupancy?: StatementOccupancy;
   prixSejour: number;
   fraisMenage: number;
   taxeDeSejour: number;
@@ -47,6 +52,7 @@ export interface ProcessedReservation {
   originalTotalPaye: number;
   originalCommissionPlateforme: number;
   originalFraisPaiement: number;
+  cadence?: CadenceStatementMetadata;
 }
 
 interface InvoiceGenerationContextType {
@@ -85,10 +91,16 @@ interface InvoiceGenerationContextType {
   ownerCleaningFee: number;
   setOwnerCleaningFee: React.Dispatch<React.SetStateAction<number>>;
   editingInvoiceId: string | null;
-  
+  editingAdminComment: string | undefined;
+  invoiceTotals: InvoiceTotals;
+  isPublishing: boolean;
+  cadenceEntries: CadenceStatementEntry[] | null;
+  reviewCadenceEntry: (id: string, amounts: CadenceStatementAmounts) => void;
+
   recalculateTotals: (data: ProcessedReservation[]) => void;
   processFile: (fileToProcess: File, commissionRate: number) => Promise<void>;
   processFromKrossbooking: (clientId: string, commissionRate: number, period: string) => Promise<void>;
+  processFromCadence: (clientId: string, commissionRate: number, period: string) => Promise<void>;
   resetState: () => void;
   handleGenerateInvoice: (sendEmail?: boolean) => Promise<void>;
   loadInvoiceForEditing: (invoice: SavedInvoice) => void;
@@ -120,12 +132,16 @@ export const InvoiceGenerationProvider = ({ children }: { children: ReactNode })
   const [deductionSource, setDeductionSource] = useState('');
   const [ownerCleaningFee, setOwnerCleaningFee] = useState(0);
   const [editingInvoiceId, setEditingInvoiceId] = useState<string | null>(null);
-
-  const totalFacture = totalCommission + totalFraisMenage + ownerCleaningFee;
+  const [editingAdminComment, setEditingAdminComment] = useState<string>();
+  const [cadenceEntries, setCadenceEntries] = useState<CadenceStatementEntry[] | null>(null);
+  const [isPublishing, setIsPublishing] = useState(false);
+  const publishing = useRef(false);
 
   const resetState = useCallback(() => {
     setFile(null);
     setFileName('');
+    setError(null);
+    setCadenceEntries(null);
     setProcessedData([]);
     setTotalCA(0);
     setTotalCommission(0);
@@ -139,6 +155,7 @@ export const InvoiceGenerationProvider = ({ children }: { children: ReactNode })
     setSelectedReservations(new Set());
     setOwnerCleaningFee(0);
     setEditingInvoiceId(null);
+    setEditingAdminComment(undefined);
     // Do not reset client and period
   }, []);
 
@@ -207,10 +224,9 @@ export const InvoiceGenerationProvider = ({ children }: { children: ReactNode })
             taxeDeSejour = 0;
           }
 
-          const ca = prixSejour + fraisMenage + taxeDeSejour; // Correct CA calculation
-          const montantVerse = ca - commissionPlateforme - fraisPaiement;
-          const revenuGenere = montantVerse - fraisMenage - taxeDeSejour;
-          const commissionHelloKeys = revenuGenere * commissionRate;
+          const { ca, montantVerse, revenuGenere, commissionHelloKeys } = calculateStatementReservation({
+            prixSejour, fraisMenage, taxeDeSejour, commissionPlateforme, fraisPaiement, commissionRate,
+          });
 
           processedReservations.push({
             portail,
@@ -315,12 +331,10 @@ export const InvoiceGenerationProvider = ({ children }: { children: ReactNode })
           taxeDeSejour = 0;
         }
 
-        // On reconstruit le CA exactement comme le XLS : prix + ménage + taxe (taxe = 0 pour Airbnb/Booking).
-        const ca = prixSejour + fraisMenage + taxeDeSejour;
-        const montantVerse = ca - commissionPlateforme - fraisPaiement;
-        const revenuGenere = montantVerse - fraisMenage - taxeDeSejour;
-        // Pas de commission HelloKeys sur les séjours propriétaire
-        const commissionHelloKeys = isOwnerStay ? 0 : revenuGenere * commissionRate;
+        const { ca, montantVerse, revenuGenere, commissionHelloKeys } = calculateStatementReservation({
+          prixSejour, fraisMenage, taxeDeSejour, commissionPlateforme, fraisPaiement,
+          commissionRate: isOwnerStay ? 0 : commissionRate,
+        });
 
         processedReservations.push({
           portail,
@@ -365,8 +379,40 @@ export const InvoiceGenerationProvider = ({ children }: { children: ReactNode })
     }
   }, [recalculateTotals]);
 
+  const applyCadenceEntries = useCallback((entries: CadenceStatementEntry[]) => {
+    const rows = entries.map(toProcessedCadenceStatement).filter((row): row is ProcessedReservation => row !== null);
+    setCadenceEntries(entries);
+    setProcessedData(rows);
+    recalculateTotals(rows);
+  }, [recalculateTotals]);
+
+  const processFromCadence = useCallback(async (clientId: string, commissionRate: number, period: string) => {
+    const range = parseFrenchPeriodToRange(period);
+    if (!range) {
+      setError('Sélectionnez un mois et une année valides.');
+      return;
+    }
+    resetState();
+    setIsLoading(true);
+    try {
+      const entries = await loadCadenceStatementEntries(clientId, commissionRate, range.start, range.end);
+      applyCadenceEntries(entries);
+      setFileName(`Cadence · ${period}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'La préparation Cadence a échoué.');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [resetState, applyCadenceEntries]);
+
+  const reviewCadenceEntry = useCallback((id: string, amounts: CadenceStatementAmounts) => {
+    if (!cadenceEntries) return;
+    applyCadenceEntries(cadenceEntries.map(entry => entry.metadata.id === id ? { ...entry, amounts } : entry));
+  }, [cadenceEntries, applyCadenceEntries]);
+
   const transfersBySource = useMemo(() => {
     const result: { [key: string]: { reservations: ProcessedReservation[], total: number } } = {};
+    if (cadenceEntries) return result;
     paymentSources.forEach(source => {
       result[source.toLowerCase()] = { reservations: [], total: 0 };
     });
@@ -383,39 +429,58 @@ export const InvoiceGenerationProvider = ({ children }: { children: ReactNode })
     });
 
     return result;
-  }, [selectedReservations, processedData, paymentSources]);
+  }, [cadenceEntries, selectedReservations, processedData, paymentSources]);
+
+  const invoiceTotals = useMemo<InvoiceTotals>(() => ({
+    ...(cadenceEntries ? { reservationSource: 'cadence' } : {}),
+    totalCommission,
+    totalPrixSejour,
+    totalFraisMenage,
+    totalTaxeDeSejour,
+    totalRevenuGenere,
+    totalMontantVerse,
+    totalNuits,
+    totalVoyageurs,
+    totalFacture: totalCommission + totalFraisMenage + ownerCleaningFee,
+    ownerCleaningFee,
+    transferDetails: {
+      sources: transfersBySource,
+      deductionInfo: {
+        deducted: !cadenceEntries && deductInvoice,
+        source: cadenceEntries ? '' : deductionSource,
+      },
+    },
+  }), [cadenceEntries, totalCommission, totalPrixSejour, totalFraisMenage, totalTaxeDeSejour, totalRevenuGenere, totalMontantVerse, totalNuits, totalVoyageurs, ownerCleaningFee, transfersBySource, deductInvoice, deductionSource]);
 
   const handleGenerateInvoice = useCallback(async (sendEmail: boolean = false) => {
+    if (publishing.current) return;
     if (!selectedClientId || !invoicePeriod || processedData.length === 0) {
       toast.error("Veuillez sélectionner un client, une période et des données de réservation.");
       return;
     }
+    if (cadenceEntries && processedData.length !== cadenceEntries.length) {
+      toast.error('Complétez les montants manquants avant d’émettre le relevé Cadence.');
+      return;
+    }
 
-    const totals = {
-      totalCommission,
-      totalPrixSejour,
-      totalFraisMenage,
-      totalTaxeDeSejour,
-      totalRevenuGenere,
-      totalMontantVerse,
-      totalNuits,
-      totalVoyageurs,
-      totalFacture: totalCommission + totalFraisMenage + ownerCleaningFee,
-      ownerCleaningFee,
-      transferDetails: {
-        sources: transfersBySource,
-        deductionInfo: {
-          deducted: deductInvoice,
-          source: deductionSource,
-        }
-      }
-    };
-
+    publishing.current = true;
+    setIsPublishing(true);
     try {
       const isUpdate = !!editingInvoiceId;
+      if (cadenceEntries) {
+        const profile = await getProfileById(selectedClientId);
+        if (!profile?.pennylane_customer_id?.trim() || profile.is_contract_terminated || ![1, 2].includes(profile.krossbooking_property_id ?? 0)) {
+          throw new Error('Vérifiez que le client est actif et possède un ID Pennylane et une agence de facturation configurée.');
+        }
+        if (!isUpdate) {
+          const { data, error } = await supabase.from('invoices').select('id').eq('user_id', selectedClientId).ilike('period', invoicePeriod).limit(1);
+          if (error) throw new Error('Impossible de vérifier si un relevé existe déjà pour cette période.');
+          if (data.length) throw new Error('Un relevé existe déjà pour ce client et ce mois. Ouvrez-le depuis les relevés existants au lieu de créer un doublon.');
+        }
+      }
       const savedInvoice = isUpdate
-        ? await updateInvoice(editingInvoiceId, selectedClientId, invoicePeriod, processedData, totals)
-        : await saveInvoice(selectedClientId, invoicePeriod, processedData, totals);
+        ? await updateInvoice(editingInvoiceId, selectedClientId, invoicePeriod, processedData, invoiceTotals)
+        : await saveInvoice(selectedClientId, invoicePeriod, processedData, invoiceTotals);
       
       const emissionDate = parseISO(savedInvoice.created_at);
       const deadlineDate = addDays(emissionDate, 15);
@@ -425,7 +490,7 @@ export const InvoiceGenerationProvider = ({ children }: { children: ReactNode })
       await sendStatementDataToMakeWebhook(
         savedInvoice.id,
         invoicePeriod,
-        totals,
+        invoiceTotals,
         formattedEmissionDate,
         formattedDeadlineDate
       );
@@ -453,22 +518,32 @@ export const InvoiceGenerationProvider = ({ children }: { children: ReactNode })
     } catch (error: any) {
       console.error("Failed to generate/update invoice:", error);
       toast.error(`Erreur lors de la ${editingInvoiceId ? 'mise à jour' : 'génération'} : ${error.message}`);
+    } finally {
+      publishing.current = false;
+      setIsPublishing(false);
     }
-  }, [selectedClientId, invoicePeriod, processedData, totalCommission, totalPrixSejour, totalFraisMenage, totalTaxeDeSejour, totalRevenuGenere, totalMontantVerse, totalNuits, totalVoyageurs, ownerCleaningFee, transfersBySource, deductInvoice, deductionSource, editingInvoiceId, resetState]);
+  }, [cadenceEntries, selectedClientId, invoicePeriod, processedData, invoiceTotals, editingInvoiceId, resetState]);
 
   const loadInvoiceForEditing = useCallback((invoice: SavedInvoice) => {
     resetState();
     setEditingInvoiceId(invoice.id);
+    setEditingAdminComment(invoice.admin_comment);
     setSelectedClientId(invoice.user_id);
     setInvoicePeriod(invoice.period);
-    setProcessedData(invoice.invoice_data || []);
+    const rows: ProcessedReservation[] = invoice.invoice_data || [];
+    if (invoice.totals?.reservationSource === 'cadence') {
+      setCadenceEntries(rows.filter((row): row is ProcessedReservation & { cadence: CadenceStatementMetadata } => !!row.cadence).map(restoreCadenceStatementEntry));
+      setFileName(`Cadence · ${invoice.period}`);
+    } else {
+      setFileName(`Relevé existant pour ${invoice.period}`);
+    }
+    setProcessedData(rows);
     setOwnerCleaningFee(invoice.totals.ownerCleaningFee || 0);
     setDeductInvoice(invoice.totals.transferDetails?.deductionInfo?.deducted || false);
     setDeductionSource(invoice.totals.transferDetails?.deductionInfo?.source || '');
     // Assume all reservations from the saved invoice are selected
-    setSelectedReservations(new Set(invoice.invoice_data.map((_: any, index: number) => index)));
-    recalculateTotals(invoice.invoice_data || []);
-    setFileName(`Relevé existant pour ${invoice.period}`);
+    setSelectedReservations(new Set(rows.map((_, index) => index)));
+    recalculateTotals(rows);
   }, [resetState, recalculateTotals]);
 
   const value = {
@@ -495,10 +570,13 @@ export const InvoiceGenerationProvider = ({ children }: { children: ReactNode })
     deductionSource, setDeductionSource,
     transfersBySource,
     ownerCleaningFee, setOwnerCleaningFee,
-    editingInvoiceId,
+    editingInvoiceId, editingAdminComment, invoiceTotals,
+    isPublishing,
+    cadenceEntries, reviewCadenceEntry,
     recalculateTotals,
     processFile,
     processFromKrossbooking,
+    processFromCadence,
     resetState,
     handleGenerateInvoice,
     loadInvoiceForEditing,

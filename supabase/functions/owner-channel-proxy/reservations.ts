@@ -38,14 +38,23 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function isSameAgency(value: unknown, expected: string) {
-  if (value === expected) return true;
-  if (typeof value !== "string" || !uuid.test(expected)) return false;
-  const candidate = value.trim();
-  return uuid.test(candidate) && candidate.toLowerCase() === expected.toLowerCase();
+function canonicalUuid(value: unknown) {
+  return typeof value === "string" && uuid.test(value.trim()) ? value.trim().toLowerCase() : null;
 }
 
-async function fetchPage(job: Record<string, unknown>) {
+function isSameAgency(value: unknown, expected: string) {
+  return value === expected || (uuid.test(expected) && canonicalUuid(value) === expected.toLowerCase());
+}
+
+type StatementPageScope = { agencyId: string | null; allowedAgencies: ReadonlySet<string>; signal: AbortSignal };
+
+export function statementReservationAgency(record: Record<string, unknown>, propertyId: string, agencyId: string | null, coverage: ReadonlySet<string> | null) {
+  const agency = canonicalUuid(record.agency_id);
+  return canonicalUuid(record.property_id) === propertyId && agency &&
+    (!agencyId || agency === agencyId) && (!coverage || coverage.has(agency)) ? agency : null;
+}
+
+async function fetchPage(job: Record<string, unknown>, statement?: StatementPageScope) {
   const key = Deno.env.get("OWNER_SITE_PROPERTIES_API_KEY")?.trim();
   if (!key) throw new ReservationRequestError(503, "La clé privée du channel n’est pas configurée sur le serveur.");
   const url = new URL(reservationsEndpoint);
@@ -55,7 +64,7 @@ async function fetchPage(job: Record<string, unknown>) {
   if (job.sync_from) url.searchParams.set("from", String(job.sync_from));
   if (job.sync_to) url.searchParams.set("to", String(job.sync_to));
   const response = await fetch(url, {
-    method: "GET", headers: { "x-api-key": key, Accept: "application/json" }, signal: AbortSignal.timeout(20000), redirect: "error",
+    method: "GET", headers: { "x-api-key": key, Accept: "application/json" }, signal: statement?.signal ?? AbortSignal.timeout(20000), redirect: "error",
   });
   console.info("[owner-channel-proxy] reservations upstream response", { status: response.status, propertyId: job.property_id });
   if (response.status === 401) throw new ReservationRequestError(401, "Clé privée du channel invalide ou expirée.");
@@ -70,11 +79,19 @@ async function fetchPage(job: Record<string, unknown>) {
   };
   const data: unknown = await response.json().catch(() => rejectPage("invalid_json"));
   if (!isRecord(data)) return rejectPage("invalid_response_object");
-  const { reservations, property_id, agency_id, environment, next_cursor: nextCursor, fetched_at } = data;
+  const { reservations, property_id, agency_id, agency_ids, environment, next_cursor: nextCursor, fetched_at } = data;
   const assignedAgency = job.agency_id;
   if (typeof property_id !== "string" || property_id.toLowerCase() !== job.property_id ||
-      typeof assignedAgency !== "string" || !isSameAgency(agency_id, assignedAgency) || environment !== job.environment) {
+      typeof assignedAgency !== "string" || (statement ? !canonicalUuid(agency_id) : !isSameAgency(agency_id, assignedAgency)) ||
+      environment !== job.environment) {
     throw new ReservationRequestError(403, "Le logement, l’agence ou l’environnement ne correspond pas à l’attribution. Import refusé.");
+  }
+  let coverage: Set<string> | null = null;
+  if (statement && agency_ids !== undefined) {
+    if (!Array.isArray(agency_ids)) return rejectPage("agency_coverage_invalid");
+    const agencies = agency_ids.map(canonicalUuid);
+    if (agencies.some(id => id === null)) return rejectPage("agency_coverage_invalid");
+    coverage = new Set(agencies.filter((id): id is string => id !== null));
   }
   if (!Array.isArray(reservations)) return rejectPage("reservations_not_array");
   if (reservations.length > 100) return rejectPage("reservations_over_limit");
@@ -84,16 +101,27 @@ async function fetchPage(job: Record<string, unknown>) {
   }
   if (typeof fetched_at !== "string" || Number.isNaN(Date.parse(fetched_at))) return rejectPage("fetched_at_invalid");
   const raw = new Map<string, Record<string, unknown>>();
+  let statementAgency = statement?.agencyId ?? null;
   for (const [index, record] of (reservations as unknown[]).entries()) {
     if (!isRecord(record)) return rejectPage("reservation_not_object", index);
     if (!isReservationId(record.id)) return rejectPage("reservation_id_invalid", index);
-    if (record.property_id != null && (typeof record.property_id !== "string" || record.property_id.toLowerCase() !== job.property_id)) {
-      return rejectPage("reservation_property_mismatch", index);
-    }
-    if (record.agency_id != null && !isSameAgency(record.agency_id, assignedAgency)) {
-      const isAgencyUuid = typeof record.agency_id === "string" && uuid.test(record.agency_id.trim());
-      return rejectPage(isAgencyUuid ? "reservation_agency_mismatch" : "reservation_agency_invalid", index,
-        "Cadence a renvoyé un identifiant d’agence différent ou invalide pour une réservation de ce logement. Import refusé.");
+    if (statement) {
+      // The root agency may be the key's agency; billing access is checked against the row's actual agency.
+      const agency = statementReservationAgency(record, property_id.toLowerCase(), statementAgency, coverage);
+      if (!agency) return rejectPage("statement_reservation_scope_invalid", index,
+        "Cadence a renvoyé des réservations dont le logement ou l’agence réelle est incohérent. Relevé non préparé.");
+      if (!statement.allowedAgencies.has(agency)) {
+        throw new ReservationRequestError(403, "Vous n’êtes pas habilité à la facturation de l’agence réelle de ce logement.");
+      }
+      statementAgency = agency;
+    } else {
+      if (record.property_id != null && (typeof record.property_id !== "string" || record.property_id.toLowerCase() !== job.property_id)) {
+        return rejectPage("reservation_property_mismatch", index);
+      }
+      if (record.agency_id != null && !isSameAgency(record.agency_id, assignedAgency)) {
+        return rejectPage(canonicalUuid(record.agency_id) ? "reservation_agency_mismatch" : "reservation_agency_invalid", index,
+          "Cadence a renvoyé un identifiant d’agence différent ou invalide pour une réservation de ce logement. Import refusé.");
+      }
     }
     raw.set(record.id, record);
   }
@@ -104,10 +132,11 @@ async function fetchPage(job: Record<string, unknown>) {
     fields: Array.from(new Set(rawReservations.flatMap(record => Object.keys(record)))).sort().slice(0, 64),
   });
   return {
-    reservations: rawReservations.map(record => normalizeReservationPayload(record, assignedAgency)),
+    reservations: Array.from(raw, ([id, record]) => ({ ...normalizeReservationPayload(record, statementAgency ?? assignedAgency), id })),
     rawReservations,
     next_cursor: typeof nextCursor === "string" ? nextCursor : null,
     fetched_at,
+    statementAgency,
   };
 }
 
@@ -165,6 +194,62 @@ async function getReservationSample(db: SupabaseClient, body: Record<string, unk
   return { sample: { ...mapping, reservation, fetched_at: page.fetched_at, imported_at: null } };
 }
 
+async function getStatementReservations(db: SupabaseClient, body: Record<string, unknown>, userId: string) {
+  const link = await source(db, body.assignment_id, userId, true);
+  const { from, to } = period(body);
+  if (link.environment !== "production" || !from || !to || Date.parse(to) - Date.parse(from) > 32 * 86400000) {
+    throw new ReservationRequestError(400, "Choisissez un logement de production et une période de relevé mensuelle.");
+  }
+
+  async function loadBillingAgencies(): Promise<Set<string>> {
+    const [properties, agencies] = await Promise.all([
+      db.rpc("get_cadence_billing_scope", { p_agent_id: userId }),
+      db.rpc("get_cadence_billing_full_agencies", { p_agent_id: userId }),
+    ]);
+    if (properties.error || agencies.error || !Array.isArray(properties.data) || !Array.isArray(agencies.data)) {
+      throw new ReservationRequestError(503, "Impossible de vérifier les droits de facturation Cadence.");
+    }
+    const allowed = new Set<string>();
+    for (const entry of agencies.data) {
+      const agency = canonicalUuid(entry);
+      if (agency) allowed.add(agency);
+    }
+    for (const entry of properties.data) {
+      if (!isRecord(entry) || canonicalUuid(entry.property_id) !== link.property_id) continue;
+      const agency = canonicalUuid(entry.agency_id);
+      if (agency) allowed.add(agency);
+    }
+    return allowed;
+  }
+
+  const allowedAgencies = await loadBillingAgencies();
+  const forbidden = () => new ReservationRequestError(403, "Vous n’êtes pas habilité à la facturation de l’agence réelle de ce logement.");
+  if (!allowedAgencies.size) throw forbidden();
+
+  const signal = AbortSignal.timeout(40000);
+  const seenCursors = new Set<string>();
+  const reservations = new Map<string, ReturnType<typeof normalizeReservationPayload> & { id: string }>();
+  let cursor: string | null = null;
+  let agencyId: string | null = null;
+  for (let pageCount = 0; pageCount < 20; pageCount++) {
+    const page = await fetchPage({ property_id: link.property_id, agency_id: link.agency_id, environment: link.environment,
+      sync_from: from, sync_to: to, next_cursor: cursor, page_count: pageCount }, { agencyId, allowedAgencies, signal });
+    agencyId = page.statementAgency;
+    for (const reservation of page.reservations) reservations.set(reservation.id, reservation);
+    cursor = page.next_cursor;
+    if (!cursor) {
+      const current = await source(db, link.id, userId, true);
+      if (current.property_id !== link.property_id || current.environment !== link.environment || current.client_profile_id !== link.client_profile_id ||
+          (agencyId && !(await loadBillingAgencies()).has(agencyId))) throw forbidden();
+      console.info("[owner-channel-proxy] statement reservations ready", { propertyId: link.property_id, agencyId, count: reservations.size });
+      return { agency_id: agencyId, reservations: [...reservations.values()] };
+    }
+    if (seenCursors.has(cursor)) break;
+    seenCursors.add(cursor);
+  }
+  throw new ReservationRequestError(502, "La pagination Cadence n’a pas pu être terminée. Le relevé n’a pas été préparé.");
+}
+
 export async function handleReservations(
   db: SupabaseClient,
   body: Record<string, unknown>,
@@ -172,6 +257,10 @@ export async function handleReservations(
   isAdmin: boolean,
   propertyDetail: (params: Record<string, string>) => Promise<{ agency_id: string; environment: string; properties: { id: string }[] }>,
 ) {
+  if (body.action === "reservation_statement") {
+    if (!isAdmin) throw new ReservationRequestError(403, "Accès réservé aux administrateurs.");
+    return getStatementReservations(db, body, userId);
+  }
   if (body.action === "reservation_sample") return getReservationSample(db, body);
   if (body.action === "reservation_sources") {
     if (body.cursor != null && (typeof body.cursor !== "string" || !uuid.test(body.cursor))) throw new ReservationRequestError(400, "Curseur invalide.");

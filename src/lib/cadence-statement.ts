@@ -1,10 +1,7 @@
 import { addDays, differenceInCalendarDays, format, isValid, parseISO } from "date-fns";
 import type { ProcessedReservation } from "@/contexts/InvoiceGenerationContext";
-import { selectCadenceStays } from "./cadence-stays";
-import {
-  advanceChannelReservationSync, getImportedChannelReservations, startChannelReservationSync,
-  type CadenceFee, type CadenceReservationPayload, type ImportedChannelReservation,
-} from "./channel-reservations-api";
+import { selectCadenceStays, type CadenceStay } from "./cadence-stays";
+import { getCadenceStatementReservations, type CadenceFee, type CadenceReservationPayload } from "./channel-reservations-api";
 import { getChannelAssignments } from "./owner-channel-api";
 import { calculateStatementReservation } from "./statement-calculation";
 import type { StatementOccupancy } from "./statement-occupancy";
@@ -81,7 +78,7 @@ function readGuestCount(value: unknown): number | null {
 
 const platformNames: Record<string, string> = { AIR298: "Airbnb", BOO142: "Booking.com", HOM143: "Abritel", DIRECT: "Direct" };
 
-function toEntry(record: ImportedChannelReservation, assignment: { property_id: string; agency_id: string; property_name?: string | null }, commissionRate: number): CadenceStatementEntry {
+function toEntry(record: CadenceStay, assignment: { property_id: string; agency_id: string; property_name?: string | null }, commissionRate: number): CadenceStatementEntry {
   const id = record.reservation_id;
   const reservation = record.channel_reservations.payload;
   const { check_in: arrivee, check_out: depart, owner_stay: ownerStay } = reservation;
@@ -137,21 +134,9 @@ export async function loadCadenceStatementEntries(clientId: string, commissionRa
   for (const assignment of production) {
     const property = assignment.property_name || assignment.property_id;
     try {
-      let job = await startChannelReservationSync(assignment.id, from, to, true);
-      while (job.status === "syncing") job = await advanceChannelReservationSync(job.job_id);
-
-      const records: ImportedChannelReservation[] = [];
-      let cursor: string | null = null;
-      let importedAt: string | undefined;
-      do {
-        const page = await getImportedChannelReservations(assignment.id, from, to, false, cursor);
-        if (!page.import || (importedAt && page.import.imported_at !== importedAt)) {
-          throw new Error("L’instantané a changé pendant la lecture. Relancez la préparation.");
-        }
-        importedAt = page.import.imported_at;
-        records.push(...page.reservations);
-        cursor = page.next_cursor;
-      } while (cursor);
+      const { agency_id, reservations } = await getCadenceStatementReservations(assignment.id, from, to);
+      if (!agency_id) continue;
+      const records: CadenceStay[] = reservations.map(payload => ({ reservation_id: payload.id, is_active: true, channel_reservations: { payload } }));
 
       const inPeriod = records.filter(record => {
         const { status, check_out: departure } = record.channel_reservations.payload;
@@ -173,7 +158,7 @@ export async function loadCadenceStatementEntries(clientId: string, commissionRa
         if (status === "cancelled") continue;
         if (status !== "confirmed") throw new Error(`Statut Cadence à vérifier pour ${record.reservation_id}.`);
         if (entries.has(record.reservation_id)) throw new Error(`Réservation ${record.reservation_id} présente sur plusieurs logements.`);
-        entries.set(record.reservation_id, toEntry(record, assignment, commissionRate));
+        entries.set(record.reservation_id, toEntry(record, { ...assignment, agency_id }, commissionRate));
       }
     } catch (error) {
       throw new Error(`${property} : ${error instanceof Error ? error.message : "Lecture Cadence impossible."}`);

@@ -1,7 +1,9 @@
-import type { ImportedChannelReservation } from "./channel-reservations-api";
+import type { CadenceReservationPayload } from "./channel-reservations-api";
+
+export type CadenceStay = { reservation_id: string; is_active: boolean; channel_reservations: { payload: CadenceReservationPayload } };
 
 // Use a complete snapshot for one property and date scope, not a single page.
-export function selectCadenceStays(records: ImportedChannelReservation[]) {
+export function selectCadenceStays<T extends CadenceStay>(records: T[]) {
   const active = records.filter(record => record.is_active);
   const activeIds = new Set(active.map(record => record.reservation_id));
   const linkedDirectIds = new Set<string>();

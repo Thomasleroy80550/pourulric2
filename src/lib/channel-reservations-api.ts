@@ -96,6 +96,8 @@ async function request<T>(body: Record<string, unknown>): Promise<T> {
   if (data?.error) throw new ChannelApiError(data.error);
   return data as T;
 }
+export const getCadenceStatementReservations = (assignmentId: string, from: string, to: string) =>
+  request<{ agency_id: string | null; reservations: (CadenceReservationPayload & { id: string })[] }>({ action: "reservation_statement", assignment_id: assignmentId, from, to });
 export const getCadenceReservationSample = (selection: { from?: string; to?: string; reservation_id?: string }, live = false) =>
   request<{ sample: CadenceReservationSample | null }>({ action: "reservation_sample", ...selection, live });
 export const getReservationSources = (cursor: string | null = null) => request<{ sources: ReservationSource[]; next_cursor: string | null }>({ action: "reservation_sources", cursor });

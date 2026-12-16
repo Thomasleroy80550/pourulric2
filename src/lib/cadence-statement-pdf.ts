@@ -44,7 +44,7 @@ const columns = [
   { title: ['Frais de', 'ménage'], width: 19 },
   { title: ['Taxe de', 'séjour'], width: 19 },
   { title: ['Commission', 'plateforme'], width: 19 },
-  { title: ['Frais paiement', 'plateforme'], width: 19 },
+  { title: ['Frais de', 'paiement'], width: 19 },
   { title: ['Recettes avant', 'retenues'], width: 19 },
   { title: ['Revenu hors', 'ménage et taxe'], width: 19 },
   { title: ['Commission', 'Hello Keys'], width: 19 },

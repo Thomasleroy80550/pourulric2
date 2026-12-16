@@ -14,7 +14,7 @@ const fields = [
   ["fraisMenage", "Frais de ménage"],
   ["taxeDeSejour", "Taxe de séjour retenue"],
   ["commissionPlateforme", "Commission plateforme"],
-  ["fraisPaiement", "Frais de paiement plateforme"],
+  ["fraisPaiement", "Frais de paiement"],
   ["montantVerse", "Montant réellement perçu, avant retenues Hello Keys"],
 ] as const satisfies ReadonlyArray<readonly [keyof CadenceStatementAmounts, string]>;
 
@@ -43,7 +43,7 @@ export default function CadenceStatementReviewRow({ entry, disabled, onReview }:
           <div className="font-medium">{entry.voyageur}</div>
           <div className="text-muted-foreground">{entry.metadata.property}</div>
           <div className="mt-1 flex flex-wrap items-center gap-1">
-            <Badge variant="secondary">{defaults.length ? "Zéros par défaut" : result.cadence.calculatedReceipt ? "Calculé" : "Renseigné"}</Badge>
+            <Badge variant="secondary">{defaults.length ? "Zéros par défaut" : result.cadence.calculatedReceipt ? "Net calculé" : "Renseigné"}</Badge>
             <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => setOpen(true)}>Modifier</Button>
           </div>
         </TableCell>
@@ -61,7 +61,7 @@ export default function CadenceStatementReviewRow({ entry, disabled, onReview }:
         <TableCell className="whitespace-nowrap">{money(result.revenuGenere)}</TableCell>
         <TableCell className="whitespace-nowrap">
           {money(result.montantVerse, 'montantVerse')}
-          {result.cadence.calculatedReceipt && <div className="text-muted-foreground">Calculé</div>}
+          {result.cadence.calculatedReceipt && <div className="text-muted-foreground">Estimé</div>}
         </TableCell>
         <TableCell className="whitespace-nowrap">{money(result.originalCommissionPlateforme, 'commissionPlateforme')}</TableCell>
         <TableCell className="whitespace-nowrap">{money(result.originalFraisPaiement, 'fraisPaiement')}</TableCell>
@@ -127,8 +127,8 @@ function ReviewDialog({ entry, onClose, onReview }: { entry: CadenceStatementEnt
           <div className="space-y-1 rounded-md bg-muted p-3 text-sm">
             <p>{entry.metadata.ownerStay ? 'Séjour propriétaire : aucune commission Hello Keys.' : `Taux de commission Hello Keys : ${new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: 4 }).format(entry.metadata.commissionRate)}.`}</p>
             <p>{receiptLabel} : <strong>{euro.format(result.montantVerse)}</strong>.</p>
-            {entry.metadata.stripeFee !== null && <p>Frais Stripe transmis : {euro.format(entry.metadata.stripeFee)}, distincts des frais plateforme.</p>}
-            <p className="text-muted-foreground">Si vous saisissez un encaissement réel, utilisez celui du décompte, après les frais plateforme et Stripe éventuels, mais avant les retenues Hello Keys.</p>
+            {entry.metadata.stripeFee !== null && <p>Frais Stripe transmis par Cadence : {euro.format(entry.metadata.stripeFee)}.</p>}
+            <p className="text-muted-foreground">Si vous saisissez un encaissement réel, utilisez le montant net du décompte avant les retenues Hello Keys. Les frais OTA et de paiement ne seront pas déduits une deuxième fois.</p>
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>Annuler</Button>

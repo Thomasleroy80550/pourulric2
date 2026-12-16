@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
+import { getCadenceStatementPaymentFees } from "@/lib/cadence-statement";
 import type { CadenceFee, CadenceReservationSample } from "@/lib/channel-reservations-api";
 import { calculateStatementBalance, calculateStatementReservation } from "@/lib/statement-calculation";
 
@@ -79,12 +80,13 @@ function StatementCalculation({ sample: { reservation, assignment_id: assignment
     },
   });
   const rate = profile ? Number(((profile.commission_rate || 0.26) * 100).toFixed(8)) : null;
+  const { isAbritel, paymentFee: statementPaymentFee, useStripe } = getCadenceStatementPaymentFees(reservation);
   const fields = {
     rent: { label: "Loyer hors ménage et taxe", preset: decimal(reservation.rent_amount), hint: "Cadence" },
     cleaning: { label: "Frais de ménage", preset: decimal(reservation.cleaning_fee), hint: "Cadence" },
     tax: { label: "Taxe de séjour retenue", preset: excludesTax ? 0 : decimal(reservation.tourist_tax), hint: excludesTax ? "Exclue par la règle Airbnb / Booking" : "Cadence" },
     commission: { label: "Commission plateforme", preset: feeValue(commission), hint: commission?.provisional === true ? "Cadence · provisoire" : "Cadence" },
-    paymentFee: { label: "Frais de paiement plateforme", preset: feeValue(paymentFee), hint: paymentFee?.provisional === true ? "Cadence · provisoires" : "Cadence" },
+    paymentFee: { label: "Frais de paiement", preset: isAbritel ? statementPaymentFee : feeValue(paymentFee), hint: useStripe ? "Cadence · Stripe" : !isAbritel && paymentFee?.provisional === true ? "Cadence · provisoires" : "Cadence" },
     rate: { label: "Taux Hello Keys (%)", preset: ownerStay ? 0 : rate, hint: ownerStay ? "Séjour propriétaire · sans commission" : profile?.commission_rate ? "Taux du profil propriétaire" : "Taux par défaut du relevé" },
   };
   type Field = keyof typeof fields;
@@ -101,7 +103,7 @@ function StatementCalculation({ sample: { reservation, assignment_id: assignment
     ? calculateStatementBalance({ ...calculation, fraisMenage, taxeDeSejour, ownerCleaningFee: 0 })
     : null;
   const hasManualValues = Object.keys(overrides).length > 0;
-  const hasProvisionalFees = (overrides.commission === undefined && commission?.provisional === true) || (overrides.paymentFee === undefined && paymentFee?.provisional === true);
+  const hasProvisionalFees = (overrides.commission === undefined && commission?.provisional === true) || (!isAbritel && overrides.paymentFee === undefined && paymentFee?.provisional === true);
 
   return (
     <>
@@ -139,11 +141,11 @@ function StatementCalculation({ sample: { reservation, assignment_id: assignment
             <dl className="divide-y text-sm">
               {([
                 ["Chiffre d’affaires reconstitué", calculation.ca],
-                ["Montant plateforme calculé après commission et frais de paiement", calculation.montantVerse],
+                ["Montant net estimé après commission OTA et frais de paiement", calculation.montantVerse],
                 ["Revenu hors ménage et taxe (base de commission)", calculation.revenuGenere],
                 ["Commission Hello Keys", calculation.commissionHelloKeys],
                 ["Facture Hello Keys TTC (commission + ménage)", balance.totalFacture],
-                ["Solde propriétaire simulé (montant plateforme − facture − taxe)", balance.netToPay],
+                ["Solde propriétaire simulé (montant net − facture − taxe)", balance.netToPay],
               ] as const).map(([label, amount], index) => (
                 <div key={label} className={`flex items-baseline justify-between gap-4 py-2 ${index === 5 ? "font-semibold" : ""}`}>
                   <dt>{label}</dt><dd className="shrink-0 tabular-nums">{amountLabel(amount)}</dd>
@@ -153,7 +155,7 @@ function StatementCalculation({ sample: { reservation, assignment_id: assignment
           </>
         ) : <p className="text-sm text-muted-foreground">Solde non calculable : complète les champs manquants ou invalides.</p>}
       </div>
-      <p className="text-xs text-muted-foreground">Ce résultat n’est pas un encaissement vérifié. Les frais Stripe, les autres frais Cadence et les ajustements mensuels ne sont pas déduits dans ce test.</p>
+      <p className="text-xs text-muted-foreground">Ce résultat n’est pas un encaissement vérifié. Seuls les frais renseignés ci-dessus sont déduits ; les ajustements mensuels ne sont pas inclus.</p>
       {reservation.related_reservation_id && <p className="text-xs text-muted-foreground">Ce séjour a une réservation liée : ne pas additionner leurs deux simulations.</p>}
     </>
   );

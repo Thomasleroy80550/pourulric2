@@ -3,7 +3,7 @@ import type { ProcessedReservation } from "@/contexts/InvoiceGenerationContext";
 import { selectCadenceStays } from "./cadence-stays";
 import {
   advanceChannelReservationSync, getImportedChannelReservations, startChannelReservationSync,
-  type CadenceFee, type ImportedChannelReservation,
+  type CadenceFee, type CadenceReservationPayload, type ImportedChannelReservation,
 } from "./channel-reservations-api";
 import { getChannelAssignments } from "./owner-channel-api";
 import { calculateStatementReservation } from "./statement-calculation";
@@ -57,6 +57,19 @@ function eurFee(fee: CadenceFee | null | undefined) {
     ? readCadenceStatementAmount(fee.amount) : null;
 }
 
+export function getCadenceStatementPaymentFees(reservation: CadenceReservationPayload) {
+  const code = typeof reservation.channel_id === "string" ? reservation.channel_id.toUpperCase() : "";
+  const platform = typeof reservation.platform === "string" ? reservation.platform.trim() : "";
+  const isAbritel = code === "HOM143" || /^(abritel|vrbo)$/i.test(platform);
+  const stripe = reservation.stripe_payment_fee;
+  const stripeFee = eurFee(stripe);
+  const platformFee = reservation.channel_payment_fee;
+  const platformAmount = platformFee?.provisional ? null : eurFee(platformFee);
+  // Stripe supplies the Abritel payment fee when Cadence has no usable nonzero platform fee.
+  const useStripe = isAbritel && (platformAmount === null || platformAmount === 0) && stripeFee !== null && !stripe?.provisional;
+  return { isAbritel, stripeFee, paymentFee: useStripe ? stripeFee : platformAmount, useStripe };
+}
+
 function isDateOnly(value: unknown): value is string {
   return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && isValid(parseISO(value));
 }
@@ -81,14 +94,13 @@ function toEntry(record: ImportedChannelReservation, assignment: { property_id: 
   const portail = ownerStay ? "Propriétaire" : (platformNames[code] ?? (label || code || (reservation.source === "direct" ? "Direct" : "Cadence")));
   const excludesTax = !ownerStay && /airbnb|booking/i.test(portail);
   const commission = reservation.channel_commission;
-  const paymentFee = reservation.channel_payment_fee;
-  const stripeFee = eurFee(reservation.stripe_payment_fee);
+  const { isAbritel, stripeFee, paymentFee } = getCadenceStatementPaymentFees(reservation);
   const occupancy = {
     adults: readGuestCount(reservation.adults),
     children: readGuestCount(reservation.children),
     infants: readGuestCount(reservation.infants),
   };
-  const needsActualReceipt = !ownerStay && (reservation.source === "direct" || code === "DIRECT" || (reservation.stripe_payment_fee != null && stripeFee !== 0));
+  const needsActualReceipt = !ownerStay && (reservation.source === "direct" || code === "DIRECT" || (!isAbritel && reservation.stripe_payment_fee != null && stripeFee !== 0));
   return {
     metadata: {
       id, property: assignment.property_name?.trim() || "Logement non nommé", propertyId: assignment.property_id, agencyId: assignment.agency_id,
@@ -105,7 +117,7 @@ function toEntry(record: ImportedChannelReservation, assignment: { property_id: 
       fraisMenage: readCadenceStatementAmount(reservation.cleaning_fee),
       taxeDeSejour: excludesTax ? 0 : readCadenceStatementAmount(reservation.tourist_tax),
       commissionPlateforme: commission?.provisional ? null : eurFee(commission),
-      fraisPaiement: paymentFee?.provisional ? null : eurFee(paymentFee),
+      fraisPaiement: paymentFee,
       montantVerse: null,
     },
   };

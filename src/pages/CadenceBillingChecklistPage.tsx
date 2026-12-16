@@ -10,8 +10,14 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { supabase } from '@/integrations/supabase/client';
+
+const agencyNames: Record<string, string> = {
+  'a17c8ae6-02ff-4c20-b2f2-0fc1457c565c': 'Hello Keys',
+  '8db8f81d-238f-4065-a90b-97b7e9cebb58': 'Côte d’Opal',
+};
 
 type Checklist = {
   checklist: {
@@ -26,47 +32,56 @@ type Checklist = {
   }[];
   fetched_at: string;
   stale: boolean;
+  warning?: { error: string } | null;
 };
 
-type LoadState = { status: 'loading' } | { status: 'failed'; message: string } | { status: 'ready'; data: Checklist };
 const dateTime = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
 
-function ChecklistTable({ month }: { month: string }) {
+async function readChecklistError(error: unknown) {
+  const response = error instanceof FunctionsHttpError ? error.context as Response : null;
+  const body = await response?.json().catch(() => null);
+  return { message: body?.error ?? 'Impossible de joindre le suivi Cadence. Réessayez.', denied: response?.status === 401 || response?.status === 403 };
+}
+
+function ChecklistTable({ month, agencyId }: { month: string; agencyId: string }) {
   const [revision, setRevision] = useState(0);
-  const [state, setState] = useState<LoadState>({ status: 'loading' });
+  const [state, setState] = useState<{ loading: boolean; data: Checklist | null; error: string | null }>({ loading: true, data: null, error: null });
 
   useEffect(() => {
     let current = true;
     async function load() {
-      const { data, error } = await supabase.functions.invoke<Checklist>('cadence-billing-checklist', { body: { month } });
+      const { data, error } = await supabase.functions.invoke<Checklist>('cadence-billing-checklist', { body: { month, agency_id: agencyId } });
       if (!current) return;
       if (error || !data) {
-        const response = error instanceof FunctionsHttpError ? await error.context.json().catch(() => null) : null;
-        if (current) setState({ status: 'failed', message: response?.error ?? 'Impossible de joindre le suivi Cadence. Réessayez.' });
+        const { message, denied } = await readChecklistError(error);
+        if (current) setState(previous => ({ loading: false, data: denied ? null : previous.data, error: message }));
       } else {
-        setState({ status: 'ready', data });
+        setState({ loading: false, data, error: null });
       }
     }
     void load();
     return () => { current = false; };
-  }, [month, revision]);
+  }, [month, agencyId, revision]);
 
-  const data = state.status === 'ready' ? state.data : null;
+  const { data } = state;
+  const warning = state.error ?? (data?.stale ? data.warning?.error ?? 'La checklist Cadence n’a pas pu être actualisée.' : null);
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         {data ? <p className="text-sm text-muted-foreground">Dernière lecture réussie : {dateTime.format(new Date(data.fetched_at))}</p> : <span />}
         <Button type="button" variant="outline" size="sm" onClick={() => {
-          setState({ status: 'loading' });
+          setState(previous => ({ ...previous, loading: true, error: null }));
           setRevision(value => value + 1);
-        }} disabled={state.status === 'loading'}>
+        }} disabled={state.loading}>
           <RefreshCw className="mr-2 h-4 w-4" /> Actualiser
         </Button>
       </div>
-      {state.status === 'loading' && <p role="status" className="rounded-md border p-4 text-sm text-muted-foreground">Chargement de la checklist Cadence…</p>}
-      {state.status === 'failed' && <Alert variant="destructive"><AlertTitle>Checklist non disponible</AlertTitle><AlertDescription>{state.message}</AlertDescription></Alert>}
+      {state.loading && <p role="status" className="rounded-md border p-4 text-sm text-muted-foreground">Chargement de la checklist Cadence…</p>}
+      {warning && <Alert variant={data ? 'default' : 'destructive'}>
+        <AlertTitle>{data ? 'Liste non actualisée' : 'Checklist non disponible'}</AlertTitle>
+        <AlertDescription>{warning}{data && ' La dernière liste réussie pour cette agence et ce mois est affichée.'}</AlertDescription>
+      </Alert>}
       {data && <>
-        {data.stale && <Alert><AlertTitle>Cadence n’a pas répondu à l’actualisation</AlertTitle><AlertDescription>La dernière liste réussie pour ce mois est affichée.</AlertDescription></Alert>}
         <div className="overflow-x-auto rounded-md border">
           <Table>
             <TableHeader>
@@ -77,14 +92,14 @@ function ChecklistTable({ month }: { month: string }) {
                 <TableHead className="text-right">Nuits propriétaire</TableHead>
                 <TableHead className="text-right">Commissions à vérifier</TableHead>
                 <TableHead>Statut Cadence</TableHead>
-                <TableHead>Relevé Hello Keys</TableHead>
+                <TableHead>Relevé local</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {data.checklist.map(row => (
                 <TableRow key={`${row.agency_id}:${row.property_id}`} className={row.statement_generated ? 'bg-emerald-50/80 hover:bg-emerald-100/70 dark:bg-emerald-950/25 dark:hover:bg-emerald-950/45' : undefined}>
                   <TableCell className="font-medium">{row.property_name || row.property_id}</TableCell>
-                  <TableCell>{row.agency_id}</TableCell>
+                  <TableCell>{agencyNames[row.agency_id] ?? row.agency_id}</TableCell>
                   <TableCell className="text-right tabular-nums">{row.departures}</TableCell>
                   <TableCell className="text-right tabular-nums">{row.owner_nights}</TableCell>
                   <TableCell className="text-right tabular-nums">{row.missing_commissions}</TableCell>
@@ -96,7 +111,9 @@ function ChecklistTable({ month }: { month: string }) {
                   </TableCell>
                 </TableRow>
               ))}
-              {!data.checklist.length && <TableRow><TableCell colSpan={7} className="py-8 text-center text-muted-foreground">Aucun départ voyageur ni nuit propriétaire dans votre périmètre ce mois-ci.</TableCell></TableRow>}
+              {!data.checklist.length && <TableRow><TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
+                {warning ? 'La dernière liste enregistrée ne contient aucun relevé.' : 'Aucun relevé pour ce mois dans votre périmètre.'}
+              </TableCell></TableRow>}
             </TableBody>
           </Table>
         </div>
@@ -105,10 +122,59 @@ function ChecklistTable({ month }: { month: string }) {
   );
 }
 
+function AuthorizedChecklist() {
+  const [month, setMonth] = useState(() => format(new Date(), 'yyyy-MM'));
+  const [agencyId, setAgencyId] = useState('');
+  const [access, setAccess] = useState<{ agencies: string[] } | { error: string } | null>(null);
+  const [revision, setRevision] = useState(0);
+  const validMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
+
+  useEffect(() => {
+    let current = true;
+    async function load() {
+      const { data, error } = await supabase.functions.invoke<{ agency_ids: string[] }>('cadence-billing-checklist', { body: { action: 'agencies' } });
+      if (!current) return;
+      if (error || !data?.agency_ids?.length) {
+        const { message } = await readChecklistError(error);
+        if (current) setAccess({ error: message });
+        return;
+      }
+      setAccess({ agencies: data.agency_ids });
+      setAgencyId(data.agency_ids[0]);
+    }
+    void load();
+    return () => { current = false; };
+  }, [revision]);
+
+  if (!access) return <p role="status" className="text-sm text-muted-foreground">Vérification des agences autorisées…</p>;
+  if ('error' in access) return <Alert variant="destructive">
+    <AlertTitle>Checklist non disponible</AlertTitle>
+    <AlertDescription>{access.error} <Button variant="link" size="sm" className="h-auto p-0" onClick={() => { setAccess(null); setRevision(value => value + 1); }}>Réessayer</Button></AlertDescription>
+  </Alert>;
+
+  return <>
+    <div className="grid gap-4 sm:grid-cols-[minmax(0,16rem)_minmax(0,14rem)]">
+      <div className="space-y-2">
+        <Label htmlFor="cadence-checklist-agency">Agence de facturation</Label>
+        <Select value={agencyId} onValueChange={setAgencyId}>
+          <SelectTrigger id="cadence-checklist-agency"><SelectValue placeholder="Sélectionner une agence" /></SelectTrigger>
+          <SelectContent>{access.agencies.map(id => <SelectItem key={id} value={id}>{agencyNames[id] ?? id}</SelectItem>)}</SelectContent>
+        </Select>
+        <p className="text-xs text-muted-foreground">Seules les agences de votre périmètre de facturation sont proposées.</p>
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="cadence-checklist-month">Mois</Label>
+        <Input id="cadence-checklist-month" type="month" value={month} onChange={event => setMonth(event.target.value)} />
+      </div>
+    </div>
+    {!validMonth ? <p className="text-sm text-muted-foreground">Sélectionnez un mois pour afficher la checklist.</p> : agencyId && (
+      <ChecklistTable key={`${agencyId}:${month}`} agencyId={agencyId} month={month} />
+    )}
+  </>;
+}
+
 export default function CadenceBillingChecklistPage() {
   const { session, profile, loading } = useSession();
-  const [month, setMonth] = useState(() => format(new Date(), 'yyyy-MM'));
-  const validMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(month);
   const isAdmin = profile?.role === 'admin';
 
   return (
@@ -130,13 +196,9 @@ export default function CadenceBillingChecklistPage() {
           <CardDescription>Suivi des départs et des nuits propriétaire. « Traité » correspond à la case Cadence : ce n’est pas un statut de facture.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {loading ? <p role="status" className="text-sm text-muted-foreground">Vérification de la session…</p> : session ? <>
-            <div className="max-w-56 space-y-2">
-              <Label htmlFor="cadence-checklist-month">Mois</Label>
-              <Input id="cadence-checklist-month" type="month" value={month} onChange={event => setMonth(event.target.value)} />
-            </div>
-            {validMonth ? <ChecklistTable key={`${session.user.id}:${month}`} month={month} /> : <p className="text-sm text-muted-foreground">Sélectionnez un mois pour afficher la checklist.</p>}
-          </> : <p className="text-sm text-muted-foreground">Connectez-vous pour consulter la checklist.</p>}
+          {loading ? <p role="status" className="text-sm text-muted-foreground">Vérification de la session…</p> : session ? (
+            <AuthorizedChecklist key={session.user.id} />
+          ) : <p className="text-sm text-muted-foreground">Connectez-vous pour consulter la checklist.</p>}
         </CardContent>
       </Card>
     </main>

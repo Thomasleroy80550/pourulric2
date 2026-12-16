@@ -14,12 +14,12 @@ const logoUrl = '/logo.png';
 
 const ink = '#171717';
 const muted = '#52525b';
-const brand = '#255f85';
 const white = '#ffffff';
 const line = '#dfe1e4';
 const paperGray = '#f8f9fa';
 const tableGray = '#f0f1f3';
 const warning = '#78480f';
+const positive = '#166534';
 const negative = '#9e2437';
 
 export type CadencePage = Array<
@@ -28,9 +28,12 @@ export type CadencePage = Array<
   | { kind: 'text'; x: number; y: number; value: string; size: number; color: string; bold: boolean; align: 'left' | 'right' }
 >;
 
-const euro = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' });
-const money = (amount: number) => euro.format(amount).replace(/[\u00a0\u202f]/g, ' ');
-const deduction = (amount: number) => `${amount > 0 ? '- ' : amount < 0 ? '+ ' : ''}${money(Math.abs(amount))}`;
+const euro = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', signDisplay: 'exceptZero' });
+const money = (amount: number, showPlus = false) => {
+  const value = euro.format(amount).replace(/[\u00a0\u202f]/g, ' ');
+  return showPlus ? value : value.replace(/^\+/, '');
+};
+const amountColor = (value: string) => value.startsWith('+') ? positive : value.startsWith('-') ? negative : ink;
 const date = (value: string) => value.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$3/$2/$1');
 
 const columns = [
@@ -106,28 +109,27 @@ export async function prepareCadenceStatementPdf(statement: StatementDocument, p
   const gap = 6;
   const panelWidth = (contentWidth - gap) / 2;
   const invoiceX = left + panelWidth + gap;
-  const panelAmount = (amount: number) => rows.length ? money(amount) : '—';
-  const panelRow = (x: number, offset: number, label: string, value: string, total = false, color = ink) => {
+  const panelAmount = (amount: number, showPlus = false) => rows.length ? money(amount, showPlus) : '—';
+  const panelRow = (x: number, offset: number, label: string, value: string, total = false) => {
     const amountSize = total ? 13 : 10;
     pdf.setFont('helvetica', 'bold').setFontSize(amountSize);
     const labelWidth = panelWidth - 12 - pdf.getTextWidth(value);
     text(label, x + 5, y + offset, fittedSize(label, labelWidth, total ? 11 : 10, total), total ? ink : muted, total);
-    text(value, x + panelWidth - 5, y + offset, amountSize, color, true, 'right');
+    text(value, x + panelWidth - 5, y + offset, amountSize, amountColor(value), true, 'right');
   };
   box(left, y, panelWidth, 43, paperGray, 2, line);
   box(invoiceX, y, panelWidth, 43, paperGray, 2, line);
   text('Résumé de votre relevé', left + 5, y + 8, 12, ink, true);
   text('Détail de notre facture', invoiceX + 5, y + 8, 12, ink, true);
-  panelRow(left, 16, hasCalculatedReceipts ? 'Recettes saisies ou calculées' : 'Recettes avant facture et taxes', panelAmount(totals.totalMontantVerse));
-  panelRow(left, 22.5, 'Facture Hello Keys TTC', rows.length ? deduction(totals.totalFacture) : '—');
-  panelRow(left, 29, 'Taxes de séjour collectées', rows.length ? deduction(totals.totalTaxeDeSejour) : '—');
+  panelRow(left, 16, hasCalculatedReceipts ? 'Recettes saisies ou calculées' : 'Recettes avant facture et taxes', panelAmount(totals.totalMontantVerse, true));
+  panelRow(left, 22.5, 'Facture Hello Keys TTC', panelAmount(-totals.totalFacture, true));
+  panelRow(left, 29, 'Taxes de séjour collectées', panelAmount(-totals.totalTaxeDeSejour, true));
   panelRow(invoiceX, 16, 'Commission Hello Keys', panelAmount(totals.totalCommission));
   panelRow(invoiceX, 22.5, 'Total frais de ménage', panelAmount(totals.totalFraisMenage));
   if (totals.ownerCleaningFee) panelRow(invoiceX, 29, 'Frais de ménage propriétaire', panelAmount(totals.ownerCleaningFee));
   box(left + 5, y + 33, panelWidth - 10, 0.25, line);
   box(invoiceX + 5, y + 33, panelWidth - 10, 0.25, line);
-  const balanceColor = pendingCount ? warning : netToPay < 0 ? negative : brand;
-  panelRow(left, 39.5, pendingCount ? 'Solde partiel' : 'Solde propriétaire', panelAmount(netToPay), true, balanceColor);
+  panelRow(left, 39.5, pendingCount ? 'Solde partiel' : 'Solde propriétaire', panelAmount(netToPay, true), true);
   panelRow(invoiceX, 39.5, 'Total facture Hello Keys TTC', panelAmount(totals.totalFacture), true);
   y += 50;
 
@@ -188,7 +190,8 @@ export async function prepareCadenceStatementPdf(statement: StatementDocument, p
         const secondary = (column === 1 && i >= guest.length) || (column === 2 && i === 2) || (column === 9 && i === 1);
         const bold = !secondary && (column === 1 || column === 9);
         const size = numeric && !secondary ? fittedSize(value, width - 4, 8, bold) : 8.5;
-        text(value, numeric ? x + width - 2 : x + 2, y + 4.6 + i * 4, size, secondary ? muted : ink, bold, numeric ? 'right' : 'left');
+        const color = secondary ? muted : numeric ? amountColor(value) : ink;
+        text(value, numeric ? x + width - 2 : x + 2, y + 4.6 + i * 4, size, color, bold, numeric ? 'right' : 'left');
       });
       x += width;
     });
@@ -202,7 +205,7 @@ export async function prepareCadenceStatementPdf(statement: StatementDocument, p
     amountKeys.forEach((key, index) => {
       const { width } = columns[index + 4];
       const total = money(rows.reduce((sum, row) => sum + row[key], 0));
-      text(total, x + width - 2, y + 6.8, fittedSize(total, width - 4, 8, true), ink, true, 'right');
+      text(total, x + width - 2, y + 6.8, fittedSize(total, width - 4, 8, true), amountColor(total), true, 'right');
       x += width;
     });
     y += 11;

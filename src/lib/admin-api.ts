@@ -42,6 +42,7 @@ export type StatementDocument = Pick<SavedInvoice, 'period' | 'invoice_data' | '
 
 export interface InvoiceTotals {
   reservationSource?: 'cadence';
+  commissionRate?: number;
   totalCommission: number;
   totalPrixSejour: number;
   totalFraisMenage: number; // This is from reservations

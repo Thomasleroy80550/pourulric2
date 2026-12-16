@@ -136,6 +136,7 @@ export const InvoiceGenerationProvider = ({ children }: { children: ReactNode })
   const [editingInvoiceId, setEditingInvoiceId] = useState<string | null>(null);
   const [editingAdminComment, setEditingAdminComment] = useState<string>();
   const [cadenceEntries, setCadenceEntries] = useState<CadenceStatementEntry[] | null>(null);
+  const [commissionRate, setCommissionRate] = useState<number>();
   const [isPublishing, setIsPublishing] = useState(false);
   const publishing = useRef(false);
 
@@ -144,6 +145,7 @@ export const InvoiceGenerationProvider = ({ children }: { children: ReactNode })
     setFileName('');
     setError(null);
     setCadenceEntries(null);
+    setCommissionRate(undefined);
     setProcessedData([]);
     setTotalCA(0);
     setTotalCommission(0);
@@ -192,6 +194,7 @@ export const InvoiceGenerationProvider = ({ children }: { children: ReactNode })
   const processFile = useCallback(async (fileToProcess: File, commissionRate: number) => {
     setIsLoading(true);
     setError(null);
+    setCommissionRate(undefined);
     setProcessedData([]);
     setSelectedReservations(new Set());
 
@@ -257,6 +260,7 @@ export const InvoiceGenerationProvider = ({ children }: { children: ReactNode })
         }
       });
 
+      setCommissionRate(processedReservations.length ? commissionRate : undefined);
       setProcessedData(processedReservations);
       recalculateTotals(processedReservations);
       
@@ -278,6 +282,7 @@ export const InvoiceGenerationProvider = ({ children }: { children: ReactNode })
   const processFromKrossbooking = useCallback(async (clientId: string, commissionRate: number, period: string) => {
     setIsLoading(true);
     setError(null);
+    setCommissionRate(undefined);
     setProcessedData([]);
     setSelectedReservations(new Set());
 
@@ -364,6 +369,7 @@ export const InvoiceGenerationProvider = ({ children }: { children: ReactNode })
 
       processedReservations.sort((a, b) => (a.arrivee > b.arrivee ? 1 : a.arrivee < b.arrivee ? -1 : 0));
 
+      setCommissionRate(processedReservations.length ? commissionRate : undefined);
       setProcessedData(processedReservations);
       recalculateTotals(processedReservations);
       setFileName(`Généré depuis Krossbooking (Alpha) — ${period}`);
@@ -402,6 +408,7 @@ export const InvoiceGenerationProvider = ({ children }: { children: ReactNode })
     setIsLoading(true);
     try {
       const entries = await loadCadenceStatementEntries(clientId, commissionRate, range.start, range.end);
+      setCommissionRate(entries.length ? commissionRate : undefined);
       applyCadenceEntries(entries);
       setFileName(`Cadence · ${period}`);
     } catch (err) {
@@ -441,6 +448,7 @@ export const InvoiceGenerationProvider = ({ children }: { children: ReactNode })
   const shouldDeduct = helloKeysCollectsRent && deductInvoice && !transferDeductionError;
   const invoiceTotals = useMemo<InvoiceTotals>(() => ({
     ...(cadenceEntries ? { reservationSource: 'cadence' } : {}),
+    ...(commissionRate !== undefined ? { commissionRate } : {}),
     totalCommission,
     totalPrixSejour,
     totalFraisMenage,
@@ -455,7 +463,7 @@ export const InvoiceGenerationProvider = ({ children }: { children: ReactNode })
       sources: transfersBySource,
       deductionInfo: { deducted: shouldDeduct, source: shouldDeduct ? deductionSource : '' },
     },
-  }), [cadenceEntries, totalCommission, totalPrixSejour, totalFraisMenage, totalTaxeDeSejour, totalRevenuGenere, totalMontantVerse, totalNuits, totalVoyageurs, totalFacture, ownerCleaningFee, transfersBySource, shouldDeduct, deductionSource]);
+  }), [cadenceEntries, commissionRate, totalCommission, totalPrixSejour, totalFraisMenage, totalTaxeDeSejour, totalRevenuGenere, totalMontantVerse, totalNuits, totalVoyageurs, totalFacture, ownerCleaningFee, transfersBySource, shouldDeduct, deductionSource]);
 
   const handleGenerateInvoice = useCallback(async (sendEmail: boolean = false) => {
     if (publishing.current) return;
@@ -560,6 +568,8 @@ export const InvoiceGenerationProvider = ({ children }: { children: ReactNode })
       })));
       setFileName(`Relevé existant pour ${invoice.period}`);
     }
+    const recordedRate = invoice.totals.commissionRate ?? rows.find(row => row.cadence && !row.cadence.ownerStay)?.cadence?.commissionRate;
+    setCommissionRate(recordedRate);
     setProcessedData(rows);
     setOwnerCleaningFee(invoice.totals.ownerCleaningFee || 0);
     setDeductInvoice(invoice.totals.transferDetails?.deductionInfo?.deducted || false);

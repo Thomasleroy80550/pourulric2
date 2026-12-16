@@ -35,6 +35,7 @@ const PERIOD_MONTHS = [
 
 const CURRENT_YEAR = new Date().getFullYear();
 const PERIOD_YEARS = [CURRENT_YEAR + 1, CURRENT_YEAR, CURRENT_YEAR - 1, CURRENT_YEAR - 2];
+const commissionPercent = new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: 4 });
 
 const AdminInvoiceGenerationPage: React.FC = () => {
   const {
@@ -120,7 +121,9 @@ const AdminInvoiceGenerationPage: React.FC = () => {
   const cadenceReady = !!cadenceEntries?.length && cadenceEntries.length === processedData.length;
   const defaultedStayCount = processedData.filter(row => row.cadence?.defaultedAmounts?.length).length;
   const cadenceBillingConfigured = [1, 2].includes(selectedProfile?.krossbooking_property_id ?? 0);
-  const legacyImportDisabled = !selectedClientId || !invoicePeriod || shouldBlockInvoiceCreation || busy || !!cadenceEntries;
+  const legacyImportDisabled = !selectedClientId || !invoicePeriod || shouldBlockInvoiceCreation || busy || !!cadenceEntries || !!editingInvoiceId;
+  const hasPreparedRows = processedData.length > 0 || !!editingInvoiceId;
+  const visibleCommissionRate = hasPreparedRows ? invoiceTotals.commissionRate : selectedProfile?.commission_rate;
   const eligibleTransferRows = processedData.flatMap((row, index) => {
     if (!cadenceEntries) return [index];
     const source = cadenceTransferSource(row);
@@ -148,9 +151,8 @@ const AdminInvoiceGenerationPage: React.FC = () => {
 
     const selectedFile = event.target.files?.[0];
     if (selectedFile) {
-      const selectedProfile = profiles.find(p => p.id === selectedClientId);
-      const commissionRate = selectedProfile?.commission_rate || 0.26;
-      if (!selectedProfile?.commission_rate) {
+      const commissionRate = selectedProfile?.commission_rate ?? 0.26;
+      if (selectedProfile?.commission_rate == null) {
         toast.warning(`Taux de commission non trouvé pour le client, utilisation de la valeur par défaut de 26%.`);
       }
       setFile(selectedFile);
@@ -177,9 +179,8 @@ const AdminInvoiceGenerationPage: React.FC = () => {
       toast.error("Sélectionnez d'abord un client et une période.");
       return;
     }
-    const profile = profiles.find(p => p.id === selectedClientId);
-    const commissionRate = profile?.commission_rate || 0.26;
-    if (!profile?.commission_rate) {
+    const commissionRate = selectedProfile?.commission_rate ?? 0.26;
+    if (selectedProfile?.commission_rate == null) {
       toast.warning("Taux de commission non trouvé pour le client, utilisation de la valeur par défaut de 26%.");
     }
     await processFromKrossbooking(selectedClientId, commissionRate, invoicePeriod);
@@ -205,8 +206,7 @@ const AdminInvoiceGenerationPage: React.FC = () => {
     const originalReservation = newData[index];
 
     if (originalReservation) {
-      const selectedProfile = profiles.find(p => p.id === selectedClientId);
-      const commissionRate = selectedProfile?.commission_rate || 0.26;
+      const commissionRate = updatedData.portail === 'Propriétaire' ? 0 : (invoiceTotals.commissionRate ?? selectedProfile?.commission_rate ?? 0.26);
 
       const montantVerse = updatedData.prixSejour + updatedData.fraisMenage + updatedData.taxeDeSejour - originalReservation.originalCommissionPlateforme - originalReservation.originalFraisPaiement;
       const revenuGenere = montantVerse - updatedData.fraisMenage - updatedData.taxeDeSejour;
@@ -272,7 +272,7 @@ const AdminInvoiceGenerationPage: React.FC = () => {
                             variant="outline"
                             role="combobox"
                             aria-expanded={open}
-                            disabled={busy || !!cadenceEntries}
+                            disabled={busy || !!cadenceEntries || hasPreparedRows}
                             className="w-full justify-between"
                           >
                             {selectedClientId
@@ -414,8 +414,9 @@ const AdminInvoiceGenerationPage: React.FC = () => {
                 <Label htmlFor="file-upload" className={`cursor-pointer flex flex-col items-center justify-center w-full h-32 border-2 border-dashed rounded-lg ${legacyImportDisabled ? 'bg-gray-100 cursor-not-allowed' : 'hover:bg-gray-50 dark:hover:bg-gray-800'}`}>
                   <Upload className="h-8 w-8 text-gray-500 mb-2" /><span className="text-sm text-gray-500">{!selectedClientId || !invoicePeriod ? 'Sélectionnez d\'abord un client et une période' : shouldBlockInvoiceCreation ? "Ce client n'a pas d'ID Pennylane" : 'Importer un fichier Excel Krossbooking'}</span>
                 </Label>
-                <Input id="file-upload" type="file" className="hidden" onChange={handleFileChange} accept=".xlsx, .xls" disabled={legacyImportDisabled} />
+                <Input id="file-upload" type="file" className="hidden" onClick={event => { event.currentTarget.value = ''; }} onChange={handleFileChange} accept=".xlsx, .xls" disabled={legacyImportDisabled} />
                 {fileName && <p className="text-sm text-center text-gray-600 dark:text-gray-400 mt-2">Source : {fileName}</p>}
+                {hasPreparedRows && <Button type="button" variant="outline" size="sm" className="mt-2" disabled={busy} onClick={resetState}>{editingInvoiceId ? 'Quitter la modification' : 'Effacer la préparation'}</Button>}
 
                 {/* Mode Alpha : génération sans fichier Excel */}
                 <div className="relative my-4">
@@ -455,6 +456,14 @@ const AdminInvoiceGenerationPage: React.FC = () => {
               <CardContent className="space-y-4">
                 {isLoading ? <div className="flex items-center justify-center"><Loader2 className="h-8 w-8 animate-spin text-blue-600" /></div> : (
                   <>
+                    {(selectedProfile || hasPreparedRows) && (
+                      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm">
+                        <span>{hasPreparedRows ? 'Taux de commission utilisé' : 'Taux de commission de la fiche'}</span>
+                        <strong className="tabular-nums">{visibleCommissionRate == null
+                          ? (hasPreparedRows ? 'Non enregistré' : 'Non renseigné')
+                          : commissionPercent.format(visibleCommissionRate)}</strong>
+                      </div>
+                    )}
                     <div className="text-sm space-y-1">
                       <p>Total Commission (TTC): <span className="font-bold">{totalCommission.toFixed(2)}€</span></p>
                       <p>Total Frais de Ménage (TTC): <span className="font-bold">{totalFraisMenage.toFixed(2)}€</span></p>
@@ -514,6 +523,7 @@ const AdminInvoiceGenerationPage: React.FC = () => {
                               <AlertDialogTitle>{editingInvoiceId ? 'Confirmer la mise à jour ?' : 'Émettre le relevé Cadence ?'}</AlertDialogTitle>
                               <AlertDialogDescription>
                                 Le relevé de {invoicePeriod} pour {selectedProfile?.first_name} {selectedProfile?.last_name} sera publié, envoyé au propriétaire par e-mail et transmis à Pennylane. Aucun virement bancaire ne sera déclenché.
+                                {invoiceTotals.commissionRate != null && <> Taux de commission utilisé : <strong>{commissionPercent.format(invoiceTotals.commissionRate)}</strong>.</>}
                                 {defaultedStayCount > 0 && ' Les montants indiqués « Par défaut » seront inclus à 0 € dans les calculs ; ils ne confirment pas un encaissement nul.'}
                                 {processedData.some(row => row.cadence?.calculatedReceipt) && ' Les montants estimés ne sont pas des encaissements confirmés.'}
                               </AlertDialogDescription>

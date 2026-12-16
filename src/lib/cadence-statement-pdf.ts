@@ -18,7 +18,11 @@ const navy = '#11314b';
 const white = '#ffffff';
 const line = '#d5e2eb';
 const tint = '#edf5fa';
-const green = '#17624d';
+const receipts = { color: '#125ba3', light: '#edf6ff', alternate: '#e1effe' };
+const invoice = { color: '#97430f', light: '#fff3e5', alternate: '#fde9d4' };
+const tax = { color: '#652da6', light: '#f6efff', alternate: '#eee2fe' };
+const balance = '#17624d';
+const negativeBalance = '#9e2437';
 
 export type CadencePage = Array<
   | { kind: 'box'; x: number; y: number; width: number; height: number; fill: string; radius: number }
@@ -35,14 +39,14 @@ const columns = [
   { title: ['Arrivée / Départ'], width: 25 },
   { title: ['Voyageurs'], width: 26 },
   { title: ['Prix du', 'séjour'], width: 19 },
-  { title: ['Frais de', 'ménage'], width: 19 },
-  { title: ['Taxe de', 'séjour'], width: 19 },
+  { title: ['Frais de', 'ménage'], width: 19, accent: invoice },
+  { title: ['Taxe de', 'séjour'], width: 19, accent: tax },
   { title: ['Commission', 'plateforme'], width: 19 },
   { title: ['Frais paiement', 'plateforme'], width: 19 },
-  { title: ['Montant', 'versé'], width: 19 },
-  { title: ['Revenu', 'généré'], width: 19 },
-  { title: ['Commission', 'Hello Keys'], width: 19 },
-] as const;
+  { title: ['Recettes avant', 'retenues'], width: 19, accent: receipts },
+  { title: ['Revenu hors', 'ménage et taxe'], width: 19 },
+  { title: ['Commission', 'Hello Keys'], width: 19, accent: invoice },
+] satisfies { title: string[]; width: number; accent?: typeof receipts }[];
 const amountKeys = ['prixSejour', 'fraisMenage', 'taxeDeSejour', 'originalCommissionPlateforme', 'originalFraisPaiement', 'montantVerse', 'revenuGenere', 'commissionHelloKeys'] as const;
 
 // Preview and export draw the same pages, including line breaks and pagination.
@@ -74,6 +78,10 @@ export function prepareCadenceStatementPdf(statement: StatementDocument, pending
     while (lineText && pdf.getTextWidth(`${lineText}…`) > width) lineText = lineText.slice(0, -1);
     return `${lineText.trimEnd()}…`;
   };
+  const fittedSize = (value: string, width: number, size: number, bold = false) => {
+    pdf.setFont('helvetica', bold ? 'bold' : 'normal').setFontSize(size);
+    return Math.min(size, size * width / pdf.getTextWidth(value));
+  };
   const client = [statement.profiles?.first_name, statement.profiles?.last_name].filter(Boolean).join(' ');
 
   box(0, 0, CADENCE_PAGE_WIDTH, 44, navy);
@@ -93,25 +101,29 @@ export function prepareCadenceStatementPdf(statement: StatementDocument, pending
     y += 13;
   }
   const hasCalculatedReceipts = rows.some(row => row.cadence?.calculatedReceipt);
+  const balanceColor = pendingCount ? '#78480f' : netToPay < 0 ? negativeBalance : balance;
   const cards = [
-    ['Encaissements', totals.totalMontantVerse, hasCalculatedReceipts ? 'Saisis ou calculés' : 'Avant retenues Hello Keys'],
-    ['Facture Hello Keys TTC', totals.totalFacture, 'Commission et ménage'],
-    ['Taxes de séjour', totals.totalTaxeDeSejour, 'Taxes collectées'],
-    [pendingCount ? 'Solde partiel' : 'Solde propriétaire', netToPay, 'Encaissements moins facture et taxes'],
-  ] as const;
-  const gap = 4;
+    { label: 'Recettes des séjours', amount: totals.totalMontantVerse, caption: hasCalculatedReceipts ? 'Montants saisis ou estimés' : 'Avant déduction de la facture et des taxes', fill: receipts.light, color: receipts.color },
+    { label: 'Facture Hello Keys TTC', amount: totals.totalFacture, caption: 'Commission et ménage', fill: invoice.light, color: invoice.color },
+    { label: 'Taxes de séjour', amount: totals.totalTaxeDeSejour, caption: 'Taxes collectées', fill: tax.light, color: tax.color },
+    { label: pendingCount ? 'Solde partiel' : 'Solde propriétaire', amount: netToPay, caption: !rows.length ? 'Pas encore calculé' : netToPay < 0 ? 'Les déductions dépassent les recettes' : 'Ce qu’il reste après déductions', fill: balanceColor, color: white },
+  ];
+  const gap = 8;
   const cardWidth = (contentWidth - 3 * gap) / 4;
-  cards.forEach(([label, amount, caption], index) => {
+  cards.forEach(({ label, amount, caption, fill, color }, index) => {
     const x = left + index * (cardWidth + gap);
     const primary = index === 3;
-    box(x, y, cardWidth, 27, primary ? green : tint, 2.5);
-    text(label, x + 4, y + 7, 10, primary ? '#ddf7ef' : muted, true);
-    text(rows.length ? money(amount) : '—', x + 4, y + 17, 19, primary ? white : ink, true);
-    text(caption, x + 4, y + 23, 8, primary ? '#ddf7ef' : muted);
+    const amountText = rows.length ? money(amount) : '—';
+    box(x, y, cardWidth, 28, fill, 2.5);
+    if (!primary) box(x + 4, y + 3.5, 7, 0.8, color, 0.4);
+    text(label, x + 4, y + 9.5, 10, color, true);
+    text(amountText, x + 4, y + 19.5, fittedSize(amountText, cardWidth - 8, primary ? 23 : 20, true), color, true);
+    text(caption, x + 4, y + 25, fittedSize(caption, cardWidth - 8, 8), color);
+    if (!primary) text(index === 2 ? '=' : '−', x + cardWidth + gap / 2 + 1.3, y + 16.5, 13, ink, true, 'right');
   });
-  y += 32;
+  y += 33;
   if (rows.length) {
-    text(`Facture TTC : ${money(totals.totalCommission)} de commission + ${money(totals.totalFraisMenage)} de ménage${totals.ownerCleaningFee ? ` + ${money(totals.ownerCleaningFee)} de ménage propriétaire` : ''}`, left, y + 3, 8.5, muted);
+    text(`Dans la facture Hello Keys : ${money(totals.totalCommission)} de commission + ${money(totals.totalFraisMenage)} de ménage${totals.ownerCleaningFee ? ` + ${money(totals.ownerCleaningFee)} de ménage propriétaire` : ''}`, left, y + 3, 9, invoice.color);
     y += 8;
   }
 
@@ -123,11 +135,11 @@ export function prepareCadenceStatementPdf(statement: StatementDocument, pending
       text('« Calculé » indique une estimation, pas un encaissement bancaire confirmé.', left, y + 2, 8.5, muted);
       y += 6;
     }
-    box(left, y, contentWidth, 12, brand);
     let x = left;
-    columns.forEach(({ title, width }, index) => {
+    columns.forEach(({ title, width, accent }, index) => {
       const numeric = index >= 4;
-      title.forEach((label, row) => text(label, numeric ? x + width - 2 : x + 2, y + (title.length === 1 ? 7.4 : 5.2 + row * 3.6), 8, white, true, numeric ? 'right' : 'left'));
+      box(x, y, width, 12, accent?.color ?? brand);
+      title.forEach((label, row) => text(label, numeric ? x + width - 2 : x + 2, y + (title.length === 1 ? 7.4 : 5.2 + row * 3.6), fittedSize(label, width - 4, 8, true), white, true, numeric ? 'right' : 'left'));
       x += width;
     });
     y += 12;
@@ -162,39 +174,33 @@ export function prepareCadenceStatementPdf(statement: StatementDocument, pending
       nextPage();
       tableHeader(true);
     }
-    box(left, y, contentWidth, height, index % 2 === 0 ? white : '#f6f9fc');
-    box(left, y + height - 0.25, contentWidth, 0.25, line);
+    const alternate = index % 2 !== 0;
+    box(left, y, contentWidth, height, alternate ? '#f6f9fc' : white);
     let x = left;
     cells.forEach((values, column) => {
-      const width = columns[column].width;
-      const emphasized = column === 9 || column === 11;
+      const { width, accent } = columns[column];
       const numeric = column >= 4;
+      if (accent) box(x, y, width, height, alternate ? accent.alternate : accent.light);
       values.forEach((value, i) => {
         const secondary = (column === 1 && i >= guest.length) || (column === 2 && i === 2) || (column === 9 && i === 1);
-        const bold = !secondary && (column === 1 || emphasized);
-        const size = numeric && !secondary ? 8 : 8.5;
-        let displaySize = size;
-        if (numeric && !secondary) {
-          pdf.setFont('helvetica', bold ? 'bold' : 'normal').setFontSize(size);
-          const measuredWidth = pdf.getTextWidth(value);
-          if (measuredWidth > width - 4) displaySize *= (width - 4) / measuredWidth;
-        }
-        text(value, numeric ? x + width - 2 : x + 2, y + 4.6 + i * 4, displaySize, secondary ? muted : emphasized ? green : ink, bold, numeric ? 'right' : 'left');
+        const bold = !secondary && (column === 1 || !!accent);
+        const size = numeric && !secondary ? fittedSize(value, width - 4, 8, bold) : 8.5;
+        text(value, numeric ? x + width - 2 : x + 2, y + 4.6 + i * 4, size, secondary ? muted : accent?.color ?? ink, bold, numeric ? 'right' : 'left');
       });
       x += width;
     });
+    box(left, y + height - 0.25, contentWidth, 0.25, line);
     y += height;
   });
   if (rows.length) {
     box(left, y, contentWidth, 11, tint);
     text(pendingCount ? 'Sous-totaux des lignes complètes' : 'Totaux du relevé', left + 2, y + 6.8, 9, ink, true);
-    let x = right - 8 * columns[4].width;
+    let x = right - amountKeys.length * columns[4].width;
     amountKeys.forEach((key, index) => {
-      const width = columns[index + 4].width;
+      const { width, accent } = columns[index + 4];
       const total = money(rows.reduce((sum, row) => sum + row[key], 0));
-      pdf.setFont('helvetica', 'bold').setFontSize(8);
-      const displaySize = Math.min(8, 8 * (width - 4) / pdf.getTextWidth(total));
-      text(total, x + width - 2, y + 6.8, displaySize, ink, true, 'right');
+      if (accent) box(x, y, width, 11, accent.alternate);
+      text(total, x + width - 2, y + 6.8, fittedSize(total, width - 4, 8, true), accent?.color ?? ink, true, 'right');
       x += width;
     });
     y += 11;

@@ -18,7 +18,6 @@ const white = '#ffffff';
 const line = '#dfe1e4';
 const paperGray = '#f8f9fa';
 const tableGray = '#f0f1f3';
-const warning = '#78480f';
 const positive = '#166534';
 const negative = '#9e2437';
 
@@ -53,7 +52,7 @@ const columns = [
 const amountKeys = ['prixSejour', 'fraisMenage', 'taxeDeSejour', 'originalCommissionPlateforme', 'originalFraisPaiement', 'montantVerse', 'revenuGenere', 'commissionHelloKeys'] as const;
 
 // Preview and export draw the same pages, including line breaks and pagination.
-export async function prepareCadenceStatementPdf(statement: StatementDocument, pendingCount = 0) {
+export async function prepareCadenceStatementPdf(statement: StatementDocument) {
   const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: [CADENCE_PAGE_WIDTH, CADENCE_PAGE_HEIGHT] });
   const logoResponse = await fetch(logoUrl);
   if (!logoResponse.ok) throw new Error('Le logo Hello Keys est introuvable.');
@@ -100,12 +99,8 @@ export async function prepareCadenceStatementPdf(statement: StatementDocument, p
   text(fit(`Voici votre relevé pour la période de ${statement.period}.`, contentWidth, 11), left, 47.5, 11, muted);
 
   let y = 54;
-  if (pendingCount) {
-    box(left, y, contentWidth, 8, '#fffaf0', 1.5, '#eeddbd');
-    text(`Aperçu partiel : ${pendingCount} ${pendingCount === 1 ? 'réservation non incluse' : 'réservations non incluses'}. Des montants restent à compléter.`, left + 4, y + 5.2, 9, warning, true);
-    y += 11;
-  }
   const hasCalculatedReceipts = rows.some(row => row.cadence?.calculatedReceipt);
+  const hasDefaultedAmounts = rows.some(row => row.cadence?.defaultedAmounts?.length);
   const gap = 6;
   const panelWidth = (contentWidth - gap) / 2;
   const invoiceX = left + panelWidth + gap;
@@ -129,7 +124,7 @@ export async function prepareCadenceStatementPdf(statement: StatementDocument, p
   if (totals.ownerCleaningFee) panelRow(invoiceX, 29, 'Frais de ménage propriétaire', panelAmount(totals.ownerCleaningFee));
   box(left + 5, y + 33, panelWidth - 10, 0.25, line);
   box(invoiceX + 5, y + 33, panelWidth - 10, 0.25, line);
-  panelRow(left, 39.5, pendingCount ? 'Solde partiel' : 'Solde propriétaire', panelAmount(netToPay, true), true);
+  panelRow(left, 39.5, 'Solde propriétaire', panelAmount(netToPay, true), true);
   panelRow(invoiceX, 39.5, 'Total facture Hello Keys TTC', panelAmount(totals.totalFacture), true);
   y += 50;
 
@@ -139,6 +134,10 @@ export async function prepareCadenceStatementPdf(statement: StatementDocument, p
     y += 9;
     if (!continued && hasCalculatedReceipts) {
       text('« Calculé » indique une estimation, pas un encaissement bancaire confirmé.', left, y + 2, 8.5, muted);
+      y += 6;
+    }
+    if (!continued && hasDefaultedAmounts) {
+      text('« Par défaut » indique un montant non renseigné, compté à 0 € dans le relevé.', left, y + 2, 8.5, muted);
       y += 6;
     }
     box(left, y, contentWidth, 12, tableGray);
@@ -174,7 +173,13 @@ export async function prepareCadenceStatementPdf(statement: StatementDocument, p
       [...guest, ...lodging],
       [date(row.arrivee), date(row.depart), `${row.nuits} ${row.nuits === 1 ? 'nuit' : 'nuits'}`],
       statementOccupancyLabels(row.occupancy, row.voyageurs).flatMap(label => wrap(label, columns[3].width - 4, 8.5)),
-      ...amountKeys.map(key => key === 'montantVerse' && row.cadence?.calculatedReceipt ? [money(row[key]), 'Calculé'] : [money(row[key])]),
+      ...amountKeys.map(key => {
+        const sourceKey = key === 'originalCommissionPlateforme' ? 'commissionPlateforme' : key === 'originalFraisPaiement' ? 'fraisPaiement' : key;
+        const value = money(row[key]);
+        if (row.cadence?.defaultedAmounts?.some(field => field === sourceKey)) return [value, 'Par défaut'];
+        if (key === 'montantVerse' && row.cadence?.calculatedReceipt) return [value, 'Calculé'];
+        return [value];
+      }),
     ];
     const height = Math.max(3, ...cells.map(cell => cell.length)) * 4 + 3;
     if (y + height + (index === rows.length - 1 ? 11 : 0) > bottom) {
@@ -187,7 +192,7 @@ export async function prepareCadenceStatementPdf(statement: StatementDocument, p
       const { width } = columns[column];
       const numeric = column >= 4;
       values.forEach((value, i) => {
-        const secondary = (column === 1 && i >= guest.length) || (column === 2 && i === 2) || (column === 9 && i === 1);
+        const secondary = (column === 1 && i >= guest.length) || (column === 2 && i === 2) || (numeric && i > 0);
         const bold = !secondary && (column === 1 || column === 9);
         const size = numeric && !secondary ? fittedSize(value, width - 4, 8, bold) : 8.5;
         const color = secondary ? muted : numeric ? amountColor(value) : ink;
@@ -200,7 +205,7 @@ export async function prepareCadenceStatementPdf(statement: StatementDocument, p
   });
   if (rows.length) {
     box(left, y, contentWidth, 11, tableGray);
-    text(pendingCount ? 'Sous-totaux des lignes complètes' : 'Totaux du relevé', left + 2, y + 6.8, 9, ink, true);
+    text('Totaux du relevé', left + 2, y + 6.8, 9, ink, true);
     let x = right - amountKeys.length * columns[4].width;
     amountKeys.forEach((key, index) => {
       const { width } = columns[index + 4];

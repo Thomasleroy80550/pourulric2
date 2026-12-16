@@ -380,7 +380,7 @@ export const InvoiceGenerationProvider = ({ children }: { children: ReactNode })
   }, [recalculateTotals]);
 
   const applyCadenceEntries = useCallback((entries: CadenceStatementEntry[]) => {
-    const rows = entries.map(toProcessedCadenceStatement).filter((row): row is ProcessedReservation => row !== null);
+    const rows = entries.map(toProcessedCadenceStatement);
     setCadenceEntries(entries);
     setProcessedData(rows);
     recalculateTotals(rows);
@@ -459,7 +459,7 @@ export const InvoiceGenerationProvider = ({ children }: { children: ReactNode })
       return;
     }
     if (cadenceEntries && processedData.length !== cadenceEntries.length) {
-      toast.error('Complétez les montants manquants avant d’émettre le relevé Cadence.');
+      toast.error('Les lignes du relevé Cadence ne correspondent pas aux séjours chargés. Rouvrez le relevé avant de réessayer.');
       return;
     }
 

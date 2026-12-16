@@ -28,6 +28,7 @@ export interface CadenceStatementMetadata {
   commissionRate: number;
   needsActualReceipt?: boolean;
   calculatedReceipt?: boolean;
+  defaultedAmounts?: (keyof CadenceStatementAmounts)[];
 }
 
 export interface CadenceStatementEntry {
@@ -169,29 +170,36 @@ export async function loadCadenceStatementEntries(clientId: string, commissionRa
   return Array.from(entries.values()).sort((a, b) => a.depart.localeCompare(b.depart) || a.metadata.id.localeCompare(b.metadata.id));
 }
 
-export function toProcessedCadenceStatement(entry: CadenceStatementEntry): ProcessedReservation | null {
-  const { prixSejour, fraisMenage, taxeDeSejour, commissionPlateforme, fraisPaiement, montantVerse } = entry.amounts;
-  if (prixSejour === null || fraisMenage === null || taxeDeSejour === null || commissionPlateforme === null || fraisPaiement === null) return null;
-  const { metadata, amounts: _amounts, ...stay } = entry;
-  if (metadata.needsActualReceipt && montantVerse === null) return null;
+export function toProcessedCadenceStatement(entry: CadenceStatementEntry): ProcessedReservation & { cadence: CadenceStatementMetadata } {
+  const { metadata, amounts, ...stay } = entry;
+  const prixSejour = amounts.prixSejour ?? 0;
+  const fraisMenage = amounts.fraisMenage ?? 0;
+  const taxeDeSejour = amounts.taxeDeSejour ?? 0;
+  const commissionPlateforme = amounts.commissionPlateforme ?? 0;
+  const fraisPaiement = amounts.fraisPaiement ?? 0;
+  const defaultedAmounts = (Object.keys(amounts) as (keyof CadenceStatementAmounts)[]).filter(key =>
+    amounts[key] === null && (key !== 'montantVerse' || metadata.needsActualReceipt),
+  );
   const calculation = calculateStatementReservation({
     prixSejour, fraisMenage, taxeDeSejour, commissionPlateforme, fraisPaiement,
-    montantVerse: montantVerse ?? undefined, commissionRate: metadata.commissionRate,
+    montantVerse: amounts.montantVerse ?? (metadata.needsActualReceipt ? 0 : undefined),
+    commissionRate: metadata.commissionRate,
   });
   return {
-    ...stay, ...calculation, cadence: { ...metadata, calculatedReceipt: montantVerse === null }, prixSejour, fraisMenage, taxeDeSejour,
+    ...stay, ...calculation,
+    cadence: { ...metadata, calculatedReceipt: amounts.montantVerse === null && !metadata.needsActualReceipt, defaultedAmounts },
+    prixSejour, fraisMenage, taxeDeSejour,
     originalTotalPaye: calculation.ca, originalCommissionPlateforme: commissionPlateforme, originalFraisPaiement: fraisPaiement,
   };
 }
 
 export function restoreCadenceStatementEntry(row: ProcessedReservation & { cadence: CadenceStatementMetadata }): CadenceStatementEntry {
   const { cadence: metadata, portail, arrivee, depart, voyageur, voyageurs, nuits, occupancy } = row;
-  return {
-    metadata, portail, arrivee, depart, voyageur, voyageurs, nuits, occupancy,
-    amounts: {
-      prixSejour: row.prixSejour, fraisMenage: row.fraisMenage, taxeDeSejour: row.taxeDeSejour,
-      commissionPlateforme: row.originalCommissionPlateforme, fraisPaiement: row.originalFraisPaiement,
-      montantVerse: metadata.calculatedReceipt ? null : row.montantVerse,
-    },
+  const amounts: CadenceStatementAmounts = {
+    prixSejour: row.prixSejour, fraisMenage: row.fraisMenage, taxeDeSejour: row.taxeDeSejour,
+    commissionPlateforme: row.originalCommissionPlateforme, fraisPaiement: row.originalFraisPaiement,
+    montantVerse: metadata.calculatedReceipt ? null : row.montantVerse,
   };
+  for (const key of metadata.defaultedAmounts ?? []) amounts[key] = null;
+  return { metadata, portail, arrivee, depart, voyageur, voyageurs, nuits, occupancy, amounts };
 }

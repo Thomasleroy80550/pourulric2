@@ -10,7 +10,6 @@ interface StatementPdfPreviewDialogProps {
   statement: StatementDocument;
   onClose: () => void;
   draft?: boolean;
-  pendingCount?: number;
 }
 
 function StatementPage({ page, number }: { page: CadencePage; number: number }) {
@@ -29,8 +28,8 @@ function StatementPage({ page, number }: { page: CadencePage; number: number }) 
   );
 }
 
-export default function StatementPdfPreviewDialog({ statement, onClose, draft, pendingCount = 0 }: StatementPdfPreviewDialogProps) {
-  const [preview, setPreview] = useState<{ pages: CadencePage[]; url?: string } | null>(null);
+export default function StatementPdfPreviewDialog({ statement, onClose, draft }: StatementPdfPreviewDialogProps) {
+  const [preview, setPreview] = useState<{ pages: CadencePage[]; url: string } | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -41,9 +40,9 @@ export default function StatementPdfPreviewDialog({ statement, onClose, draft, p
 
     async function loadPreview() {
       try {
-        const { pages, pdf } = await prepareCadenceStatementPdf(statement, pendingCount);
+        const { pages, pdf } = await prepareCadenceStatementPdf(statement);
         if (!active) return;
-        if (!pendingCount) url = URL.createObjectURL(pdf.output('blob'));
+        url = URL.createObjectURL(pdf.output('blob'));
         setPreview({ pages, url });
       } catch (error) {
         if (!active) return;
@@ -57,7 +56,7 @@ export default function StatementPdfPreviewDialog({ statement, onClose, draft, p
       active = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [statement, pendingCount]);
+  }, [statement]);
 
   return (
     <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
@@ -68,7 +67,6 @@ export default function StatementPdfPreviewDialog({ statement, onClose, draft, p
             {statement.period} · A4 paysage.{draft && ' Rien n’est publié ni envoyé depuis cet aperçu.'}
           </DialogDescription>
         </DialogHeader>
-        {pendingCount > 0 && <p className="mx-5 mb-3 shrink-0 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950 sm:mx-6">Aperçu partiel : seuls les séjours complets sont inclus. Le PDF sera téléchargeable une fois les autres montants renseignés.</p>}
         {preview ? (
           <div className="min-h-0 flex-1 overflow-auto border-y bg-slate-100 p-3 sm:p-5" tabIndex={0} role="region" aria-label="Pages du relevé">
             <div className="mx-auto max-w-5xl space-y-4">

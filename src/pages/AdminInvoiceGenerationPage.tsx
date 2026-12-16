@@ -69,7 +69,7 @@ const AdminInvoiceGenerationPage: React.FC = () => {
   const [profiles, setProfiles] = useState<UserProfile[]>([]);
   const [loadingProfiles, setLoadingProfiles] = useState(true);
   const [lastStatementByClient, setLastStatementByClient] = useState<Record<string, string>>({});
-  const [pdfPreview, setPdfPreview] = useState<{ statement: StatementDocument; pendingCount: number } | null>(null);
+  const [pdfPreview, setPdfPreview] = useState<StatementDocument | null>(null);
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [editingReservation, setEditingReservation] = useState<{ data: ProcessedReservation; index: number } | null>(null);
   const [open, setOpen] = useState(false); // State for combobox open/close
@@ -118,20 +118,18 @@ const AdminInvoiceGenerationPage: React.FC = () => {
   const helloKeysCollectsRent = !cadenceEntries && legacyCollectsRent;
   const detailColumns = cadenceEntries ? 13 : helloKeysCollectsRent ? 15 : 14;
   const cadenceReady = !!cadenceEntries?.length && cadenceEntries.length === processedData.length;
+  const defaultedStayCount = processedData.filter(row => row.cadence?.defaultedAmounts?.length).length;
   const cadenceBillingConfigured = [1, 2].includes(selectedProfile?.krossbooking_property_id ?? 0);
   const legacyImportDisabled = !selectedClientId || !invoicePeriod || shouldBlockInvoiceCreation || busy || !!cadenceEntries;
 
   const openPdfPreview = () => {
-    if (!cadenceEntries?.length || !selectedProfile) return;
+    if (!cadenceReady || !selectedProfile) return;
     setPdfPreview({
-      pendingCount: cadenceEntries.length - processedData.length,
-      statement: {
-        period: invoicePeriod,
-        profiles: { first_name: selectedProfile.first_name, last_name: selectedProfile.last_name },
-        totals: invoiceTotals,
-        invoice_data: processedData,
-        admin_comment: editingAdminComment,
-      },
+      period: invoicePeriod,
+      profiles: { first_name: selectedProfile.first_name, last_name: selectedProfile.last_name },
+      totals: invoiceTotals,
+      invoice_data: processedData,
+      admin_comment: editingAdminComment,
     });
   };
 
@@ -469,16 +467,15 @@ const AdminInvoiceGenerationPage: React.FC = () => {
                       <p>TVA (20%): <span className="font-bold">{tva.toFixed(2)}€</span></p>
                     </div>
                     <div className="text-center border-t pt-4">
-                      <p className="text-sm text-gray-500">{cadenceEntries && !cadenceReady ? 'Facture TTC — lignes complètes uniquement' : 'Total Facture TTC'}</p>
+                      <p className="text-sm text-gray-500">Total Facture TTC</p>
                       <p className="text-4xl font-bold text-green-600">{totalFacture.toFixed(2)}€</p>
                       {cadenceReady && <p className="mt-2 text-sm">Solde propriétaire : <strong>{netToPay.toFixed(2)} €</strong></p>}
                     </div>
                     {cadenceEntries ? (
                       <div className="space-y-3 border-t pt-4">
-                        {cadenceEntries.length > processedData.length && <p className="text-sm text-muted-foreground">L’aperçu affiche les lignes complètes. Complétez les autres pour télécharger ou émettre le relevé.</p>}
                         {!cadenceBillingConfigured && <p className="text-sm text-muted-foreground">L’émission nécessite une agence de facturation configurée (Le Crotoy ou Berck).</p>}
-                        <Button type="button" variant="outline" className="w-full" onClick={openPdfPreview} disabled={busy || !cadenceEntries.length || !selectedProfile}>
-                          <Eye className="mr-2 h-4 w-4" /> Aperçu PDF{!cadenceReady && cadenceEntries.length > 0 ? ' partiel' : ''}
+                        <Button type="button" variant="outline" className="w-full" onClick={openPdfPreview} disabled={busy || !cadenceReady || !selectedProfile}>
+                          <Eye className="mr-2 h-4 w-4" /> Aperçu PDF
                         </Button>
                         <AlertDialog>
                           <AlertDialogTrigger asChild>
@@ -492,6 +489,7 @@ const AdminInvoiceGenerationPage: React.FC = () => {
                               <AlertDialogTitle>{editingInvoiceId ? 'Confirmer la mise à jour ?' : 'Émettre le relevé Cadence ?'}</AlertDialogTitle>
                               <AlertDialogDescription>
                                 Le relevé de {invoicePeriod} pour {selectedProfile?.first_name} {selectedProfile?.last_name} sera publié, envoyé au propriétaire par e-mail et transmis à Pennylane. Aucun virement ne sera préparé ou déclenché automatiquement.
+                                {defaultedStayCount > 0 && ' Les montants indiqués « Par défaut » seront inclus à 0 € dans les calculs ; ils ne confirment pas un encaissement nul.'}
                                 {processedData.some(row => row.cadence?.calculatedReceipt) && ' Les montants « Calculé » suivent la formule du relevé et ne sont pas des encaissements confirmés.'}
                               </AlertDialogDescription>
                             </AlertDialogHeader>
@@ -544,16 +542,16 @@ const AdminInvoiceGenerationPage: React.FC = () => {
               <CardHeader>
                 <CardTitle>4. Relevé Détaillé</CardTitle>
                 <CardDescription>
-                  {cadenceEntries ? `${cadenceEntries.length} séjour(s) chargé(s) · ${processedData.length} ligne(s) complète(s). Le relevé se calcule automatiquement pour les lignes complètes. Intervenez seulement si un montant manque ou doit être corrigé.` : 'Vérifiez les réservations et les commissions calculées.'}
+                  {cadenceEntries ? `${cadenceEntries.length} séjour(s) chargé(s). Les montants manquants sont pris à 0 € ; vous pouvez les corriger si nécessaire.` : 'Vérifiez les réservations et les commissions calculées.'}
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                {cadenceEntries && cadenceEntries.length > processedData.length && (
+                {defaultedStayCount > 0 && (
                   <Alert className="mb-4 border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100 [&>svg]:text-amber-600 dark:[&>svg]:text-amber-400">
                     <AlertTriangle className="h-4 w-4" />
-                    <AlertTitle>Montants à compléter sur {cadenceEntries.length - processedData.length} séjour(s)</AlertTitle>
+                    <AlertTitle>Montants mis à 0 € sur {defaultedStayCount} séjour(s)</AlertTitle>
                     <AlertDescription>
-                      Le détail des montants manquants ou non confirmés est indiqué sur chaque ligne. Complétez-les d’après vos décomptes : un montant inconnu n’est pas un zéro. L’aperçu partiel et les sous-totaux n’incluent que les séjours complets.
+                      Les montants « Par défaut » sont inclus à 0 € dans le relevé. Aucun champ n’est à compléter pour télécharger le PDF.
                     </AlertDescription>
                   </Alert>
                 )}
@@ -624,7 +622,7 @@ const AdminInvoiceGenerationPage: React.FC = () => {
                     </TableBody>
                     {(!cadenceEntries || processedData.length > 0) && <TableFooter>
                       <TableRow className="font-bold">
-                        <TableCell colSpan={helloKeysCollectsRent ? 4 : 3}>{cadenceEntries && !cadenceReady ? 'Sous-totaux des lignes complètes' : 'Totaux'}</TableCell>
+                        <TableCell colSpan={helloKeysCollectsRent ? 4 : 3}>Totaux</TableCell>
                         <TableCell>{totalNuits}</TableCell>
                         <TableCell>{cadenceEntries ? `${totalVoyageurs} renseignés` : totalVoyageurs}</TableCell>
                         <TableCell>{totalPrixSejour.toFixed(2)}€</TableCell>
@@ -663,7 +661,7 @@ const AdminInvoiceGenerationPage: React.FC = () => {
           </div>
         </div>
       </div>
-      {pdfPreview && <StatementPdfPreviewDialog {...pdfPreview} onClose={() => setPdfPreview(null)} draft />}
+      {pdfPreview && <StatementPdfPreviewDialog statement={pdfPreview} onClose={() => setPdfPreview(null)} draft />}
       <EditReservationDialog
         isOpen={isEditDialogOpen}
         onOpenChange={setIsEditDialogOpen}

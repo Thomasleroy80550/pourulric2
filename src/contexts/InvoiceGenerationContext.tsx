@@ -8,6 +8,7 @@ import { uploadStatementPdf } from '@/lib/storage-api';
 import { generateStatementPdf } from '@/lib/pdf-utils';
 import { calculateStatementReservation } from '@/lib/statement-calculation';
 import { loadCadenceStatementEntries, restoreCadenceStatementEntry, toProcessedCadenceStatement, type CadenceStatementAmounts, type CadenceStatementEntry, type CadenceStatementMetadata } from '@/lib/cadence-statement';
+import { planCadenceTransfers, type TransferSources } from '@/lib/cadence-transfers';
 import type { StatementOccupancy } from '@/lib/statement-occupancy';
 import { supabase } from '@/integrations/supabase/client';
 import { addDays, format, parseISO, differenceInCalendarDays, isValid, startOfMonth, endOfMonth } from 'date-fns';
@@ -87,7 +88,8 @@ interface InvoiceGenerationContextType {
   setDeductInvoice: React.Dispatch<React.SetStateAction<boolean>>;
   deductionSource: string;
   setDeductionSource: React.Dispatch<React.SetStateAction<string>>;
-  transfersBySource: { [key: string]: { reservations: ProcessedReservation[], total: number } };
+  transfersBySource: TransferSources;
+  transferDeductionError: string;
   ownerCleaningFee: number;
   setOwnerCleaningFee: React.Dispatch<React.SetStateAction<number>>;
   editingInvoiceId: string | null;
@@ -153,6 +155,10 @@ export const InvoiceGenerationProvider = ({ children }: { children: ReactNode })
     setTotalNuits(0);
     setTotalVoyageurs(0);
     setSelectedReservations(new Set());
+    setHelloKeysCollectsRent(false);
+    setPaymentSources([]);
+    setDeductInvoice(false);
+    setDeductionSource('');
     setOwnerCleaningFee(0);
     setEditingInvoiceId(null);
     setEditingAdminComment(undefined);
@@ -410,27 +416,29 @@ export const InvoiceGenerationProvider = ({ children }: { children: ReactNode })
     applyCadenceEntries(cadenceEntries.map(entry => entry.metadata.id === id ? { ...entry, amounts } : entry));
   }, [cadenceEntries, applyCadenceEntries]);
 
-  const transfersBySource = useMemo(() => {
-    const result: { [key: string]: { reservations: ProcessedReservation[], total: number } } = {};
-    if (cadenceEntries) return result;
-    paymentSources.forEach(source => {
-      result[source.toLowerCase()] = { reservations: [], total: 0 };
-    });
+  const totalFacture = totalCommission + totalFraisMenage + ownerCleaningFee;
+  const { sources: transfersBySource, deductionError: transferDeductionError } = useMemo(() => {
+    const sources: TransferSources = {};
+    if (!helloKeysCollectsRent) return { sources, deductionError: '' };
+    if (cadenceEntries) return planCadenceTransfers(processedData, selectedReservations, paymentSources, deductInvoice, deductionSource, totalFacture);
 
+    paymentSources.forEach(source => {
+      sources[source.toLowerCase()] = { reservations: [], total: 0 };
+    });
     selectedReservations.forEach(index => {
       const resa = processedData[index];
       if (!resa) return;
 
       const sourceKey = resa.portail.toLowerCase().includes('airbnb') ? 'airbnb' : 'stripe';
-      if (result[sourceKey]) {
-        result[sourceKey].reservations.push(resa);
-        result[sourceKey].total += resa.montantVerse;
+      if (sources[sourceKey]) {
+        sources[sourceKey].reservations.push(resa);
+        sources[sourceKey].total += resa.montantVerse;
       }
     });
+    return { sources, deductionError: '' };
+  }, [cadenceEntries, processedData, selectedReservations, paymentSources, helloKeysCollectsRent, deductInvoice, deductionSource, totalFacture]);
 
-    return result;
-  }, [cadenceEntries, selectedReservations, processedData, paymentSources]);
-
+  const shouldDeduct = helloKeysCollectsRent && deductInvoice && !transferDeductionError;
   const invoiceTotals = useMemo<InvoiceTotals>(() => ({
     ...(cadenceEntries ? { reservationSource: 'cadence' } : {}),
     totalCommission,
@@ -441,19 +449,20 @@ export const InvoiceGenerationProvider = ({ children }: { children: ReactNode })
     totalMontantVerse,
     totalNuits,
     totalVoyageurs,
-    totalFacture: totalCommission + totalFraisMenage + ownerCleaningFee,
+    totalFacture,
     ownerCleaningFee,
     transferDetails: {
       sources: transfersBySource,
-      deductionInfo: {
-        deducted: !cadenceEntries && deductInvoice,
-        source: cadenceEntries ? '' : deductionSource,
-      },
+      deductionInfo: { deducted: shouldDeduct, source: shouldDeduct ? deductionSource : '' },
     },
-  }), [cadenceEntries, totalCommission, totalPrixSejour, totalFraisMenage, totalTaxeDeSejour, totalRevenuGenere, totalMontantVerse, totalNuits, totalVoyageurs, ownerCleaningFee, transfersBySource, deductInvoice, deductionSource]);
+  }), [cadenceEntries, totalCommission, totalPrixSejour, totalFraisMenage, totalTaxeDeSejour, totalRevenuGenere, totalMontantVerse, totalNuits, totalVoyageurs, totalFacture, ownerCleaningFee, transfersBySource, shouldDeduct, deductionSource]);
 
   const handleGenerateInvoice = useCallback(async (sendEmail: boolean = false) => {
     if (publishing.current) return;
+    if (transferDeductionError) {
+      toast.error(transferDeductionError);
+      return;
+    }
     if (!selectedClientId || !invoicePeriod || processedData.length === 0) {
       toast.error("Veuillez sélectionner un client, une période et des données de réservation.");
       return;
@@ -522,7 +531,7 @@ export const InvoiceGenerationProvider = ({ children }: { children: ReactNode })
       publishing.current = false;
       setIsPublishing(false);
     }
-  }, [cadenceEntries, selectedClientId, invoicePeriod, processedData, invoiceTotals, editingInvoiceId, resetState]);
+  }, [cadenceEntries, selectedClientId, invoicePeriod, processedData, invoiceTotals, editingInvoiceId, resetState, transferDeductionError]);
 
   const loadInvoiceForEditing = useCallback((invoice: SavedInvoice) => {
     resetState();
@@ -531,18 +540,30 @@ export const InvoiceGenerationProvider = ({ children }: { children: ReactNode })
     setSelectedClientId(invoice.user_id);
     setInvoicePeriod(invoice.period);
     const rows: ProcessedReservation[] = invoice.invoice_data || [];
+    const sources: TransferSources = invoice.totals.transferDetails?.sources ?? {};
+    const enabledSources = Object.keys(sources).filter(source => source === 'stripe' || source === 'airbnb');
+    const savedTransfers = enabledSources.flatMap(source => sources[source].reservations);
+    setHelloKeysCollectsRent(enabledSources.length > 0);
+    setPaymentSources(enabledSources);
     if (invoice.totals?.reservationSource === 'cadence') {
       setCadenceEntries(rows.filter((row): row is ProcessedReservation & { cadence: CadenceStatementMetadata } => !!row.cadence).map(restoreCadenceStatementEntry));
+      const ids = new Set(savedTransfers.map(row => row.cadence?.id));
+      setSelectedReservations(new Set(rows.flatMap((row, index) => row.cadence && ids.has(row.cadence.id) ? [index] : [])));
       setFileName(`Cadence · ${invoice.period}`);
     } else {
+      const savedRows = savedTransfers.map(row => JSON.stringify(row));
+      setSelectedReservations(new Set(rows.flatMap((row, index) => {
+        const match = savedRows.indexOf(JSON.stringify(row));
+        if (match === -1) return [];
+        savedRows.splice(match, 1);
+        return [index];
+      })));
       setFileName(`Relevé existant pour ${invoice.period}`);
     }
     setProcessedData(rows);
     setOwnerCleaningFee(invoice.totals.ownerCleaningFee || 0);
     setDeductInvoice(invoice.totals.transferDetails?.deductionInfo?.deducted || false);
     setDeductionSource(invoice.totals.transferDetails?.deductionInfo?.source || '');
-    // Assume all reservations from the saved invoice are selected
-    setSelectedReservations(new Set(rows.map((_, index) => index)));
     recalculateTotals(rows);
   }, [resetState, recalculateTotals]);
 
@@ -568,7 +589,7 @@ export const InvoiceGenerationProvider = ({ children }: { children: ReactNode })
     paymentSources, setPaymentSources,
     deductInvoice, setDeductInvoice,
     deductionSource, setDeductionSource,
-    transfersBySource,
+    transfersBySource, transferDeductionError,
     ownerCleaningFee, setOwnerCleaningFee,
     editingInvoiceId, editingAdminComment, invoiceTotals,
     isPublishing,

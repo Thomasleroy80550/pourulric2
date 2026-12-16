@@ -19,6 +19,7 @@ import StatementPdfPreviewDialog from '@/components/StatementPdfPreviewDialog';
 import CadenceStatementReviewRow from '@/components/admin/CadenceStatementReview';
 import { getAllProfiles, getSavedInvoices, type StatementDocument, type UserProfile } from '@/lib/admin-api';
 import { calculateStatementBalance } from '@/lib/statement-calculation';
+import { cadenceTransferSource } from '@/lib/cadence-transfers';
 import { useInvoiceGeneration, ProcessedReservation } from '@/contexts/InvoiceGenerationContext';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Command, CommandInput, CommandEmpty, CommandGroup, CommandItem, CommandList } from '@/components/ui/command';
@@ -52,12 +53,12 @@ const AdminInvoiceGenerationPage: React.FC = () => {
     fileName, setFileName,
     selectedClientId, setSelectedClientId,
     invoicePeriod, setInvoicePeriod,
-    helloKeysCollectsRent: legacyCollectsRent, setHelloKeysCollectsRent,
+    helloKeysCollectsRent, setHelloKeysCollectsRent,
     selectedReservations, setSelectedReservations,
     paymentSources, setPaymentSources,
     deductInvoice, setDeductInvoice,
     deductionSource, setDeductionSource,
-    transfersBySource,
+    transfersBySource, transferDeductionError,
     ownerCleaningFee, setOwnerCleaningFee,
     editingInvoiceId, editingAdminComment, invoiceTotals, cadenceEntries, reviewCadenceEntry,
     recalculateTotals,
@@ -115,15 +116,21 @@ const AdminInvoiceGenerationPage: React.FC = () => {
   const isFormerClient = !!selectedProfile?.is_contract_terminated;
   const shouldBlockInvoiceCreation = !!selectedClientId && (!hasPennylaneId || isFormerClient);
   const busy = isLoading || isPublishing;
-  const helloKeysCollectsRent = !cadenceEntries && legacyCollectsRent;
-  const detailColumns = cadenceEntries ? 13 : helloKeysCollectsRent ? 15 : 14;
+  const detailColumns = (cadenceEntries ? 13 : 14) + (helloKeysCollectsRent ? 1 : 0);
   const cadenceReady = !!cadenceEntries?.length && cadenceEntries.length === processedData.length;
   const defaultedStayCount = processedData.filter(row => row.cadence?.defaultedAmounts?.length).length;
   const cadenceBillingConfigured = [1, 2].includes(selectedProfile?.krossbooking_property_id ?? 0);
   const legacyImportDisabled = !selectedClientId || !invoicePeriod || shouldBlockInvoiceCreation || busy || !!cadenceEntries;
+  const eligibleTransferRows = processedData.flatMap((row, index) => {
+    if (!cadenceEntries) return [index];
+    const source = cadenceTransferSource(row);
+    return source && paymentSources.includes(source) ? [index] : [];
+  });
+  const transferableIndices = new Set(eligibleTransferRows);
+  const checkedTransferCount = eligibleTransferRows.filter(index => selectedReservations.has(index)).length;
 
   const openPdfPreview = () => {
-    if (!cadenceReady || !selectedProfile) return;
+    if (!cadenceReady || !selectedProfile || transferDeductionError) return;
     setPdfPreview({
       period: invoicePeriod,
       profiles: { first_name: selectedProfile.first_name, last_name: selectedProfile.last_name },
@@ -220,16 +227,16 @@ const AdminInvoiceGenerationPage: React.FC = () => {
     }
   };
 
-  const handleSelectAll = (checked: boolean) => {
-    if (checked) {
-      const allIndices = new Set(processedData.map((_, index) => index));
-      setSelectedReservations(allIndices);
-    } else {
-      setSelectedReservations(new Set());
-    }
+  const selectReservation = (index: number, checked: boolean) => {
+    setSelectedReservations(current => {
+      const next = new Set(current);
+      if (checked) next.add(index);
+      else next.delete(index);
+      return next;
+    });
   };
 
-  const totalFacture = totalCommission + totalFraisMenage + ownerCleaningFee; // Updated calculation for display
+  const totalFacture = invoiceTotals.totalFacture;
   const factureHT = totalFacture / 1.2;
   const tva = totalFacture - factureHT;
   const totalFraisOTA = processedData.reduce((sum, row) => sum + (row.originalCommissionPlateforme || 0), 0);
@@ -471,15 +478,33 @@ const AdminInvoiceGenerationPage: React.FC = () => {
                       <p className="text-4xl font-bold text-green-600">{totalFacture.toFixed(2)}€</p>
                       {cadenceReady && <p className="mt-2 text-sm">Solde propriétaire : <strong>{netToPay.toFixed(2)} €</strong></p>}
                     </div>
+                    {(!cadenceEntries || cadenceReady) && (
+                      <div className="space-y-4 border-t pt-4">
+                        <div className="flex items-center space-x-2"><Checkbox id="collectsRent" checked={helloKeysCollectsRent} disabled={busy} onCheckedChange={checked => setHelloKeysCollectsRent(checked === true)} /><Label htmlFor="collectsRent">Hello Keys perçoit les loyers ?</Label></div>
+                        {helloKeysCollectsRent && (
+                          <>
+                            <div className="space-y-2"><Label>Sources de paiement</Label><ToggleGroup type="multiple" value={paymentSources} onValueChange={(sources) => {
+                              setPaymentSources(sources);
+                              if (!sources.includes(deductionSource)) setDeductionSource('');
+                            }} disabled={busy} aria-label="Sources de paiement"><ToggleGroupItem value="stripe">Stripe</ToggleGroupItem><ToggleGroupItem value="airbnb">Airbnb</ToggleGroupItem></ToggleGroup></div>
+                            <div className="flex items-center space-x-2"><Checkbox id="deductInvoice" checked={deductInvoice} disabled={busy} onCheckedChange={checked => setDeductInvoice(checked === true)} /><Label htmlFor="deductInvoice">Déduire la facture des loyers ?</Label></div>
+                            {deductInvoice && (
+                              <div className="space-y-2"><Label htmlFor="deduction-source">Déduire sur</Label><Select value={deductionSource} onValueChange={setDeductionSource} disabled={busy || !paymentSources.length}><SelectTrigger id="deduction-source"><SelectValue placeholder="Choisir une source" /></SelectTrigger><SelectContent>{paymentSources.map(source => <SelectItem key={source} value={source}>{source === 'airbnb' ? 'Airbnb' : 'Stripe'}</SelectItem>)}</SelectContent></Select></div>
+                            )}
+                            {transferDeductionError && <p role="status" className="text-sm text-destructive">{transferDeductionError}</p>}
+                          </>
+                        )}
+                      </div>
+                    )}
                     {cadenceEntries ? (
                       <div className="space-y-3 border-t pt-4">
                         {!cadenceBillingConfigured && <p className="text-sm text-muted-foreground">L’émission nécessite une agence de facturation configurée (Le Crotoy ou Berck).</p>}
-                        <Button type="button" variant="outline" className="w-full" onClick={openPdfPreview} disabled={busy || !cadenceReady || !selectedProfile}>
+                        <Button type="button" variant="outline" className="w-full" onClick={openPdfPreview} disabled={busy || !cadenceReady || !selectedProfile || !!transferDeductionError}>
                           <Eye className="mr-2 h-4 w-4" /> Aperçu PDF
                         </Button>
                         <AlertDialog>
                           <AlertDialogTrigger asChild>
-                            <Button className="w-full" disabled={busy || !cadenceReady || shouldBlockInvoiceCreation || !cadenceBillingConfigured}>
+                            <Button className="w-full" disabled={busy || !cadenceReady || shouldBlockInvoiceCreation || !cadenceBillingConfigured || !!transferDeductionError}>
                               {isPublishing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                               {editingInvoiceId ? 'Publier la mise à jour' : 'Émettre le relevé'}
                             </Button>
@@ -488,9 +513,9 @@ const AdminInvoiceGenerationPage: React.FC = () => {
                             <AlertDialogHeader>
                               <AlertDialogTitle>{editingInvoiceId ? 'Confirmer la mise à jour ?' : 'Émettre le relevé Cadence ?'}</AlertDialogTitle>
                               <AlertDialogDescription>
-                                Le relevé de {invoicePeriod} pour {selectedProfile?.first_name} {selectedProfile?.last_name} sera publié, envoyé au propriétaire par e-mail et transmis à Pennylane. Aucun virement ne sera préparé ou déclenché automatiquement.
+                                Le relevé de {invoicePeriod} pour {selectedProfile?.first_name} {selectedProfile?.last_name} sera publié, envoyé au propriétaire par e-mail et transmis à Pennylane. Aucun virement bancaire ne sera déclenché.
                                 {defaultedStayCount > 0 && ' Les montants indiqués « Par défaut » seront inclus à 0 € dans les calculs ; ils ne confirment pas un encaissement nul.'}
-                                {processedData.some(row => row.cadence?.calculatedReceipt) && ' Les montants « Calculé » suivent la formule du relevé et ne sont pas des encaissements confirmés.'}
+                                {processedData.some(row => row.cadence?.calculatedReceipt) && ' Les montants estimés ne sont pas des encaissements confirmés.'}
                               </AlertDialogDescription>
                             </AlertDialogHeader>
                             <AlertDialogFooter>
@@ -501,18 +526,6 @@ const AdminInvoiceGenerationPage: React.FC = () => {
                         </AlertDialog>
                       </div>
                     ) : <>
-                    <div className="space-y-4 border-t pt-4">
-                      <div className="flex items-center space-x-2"><Checkbox id="collectsRent" checked={helloKeysCollectsRent} onCheckedChange={(checked) => setHelloKeysCollectsRent(!!checked)} /><Label htmlFor="collectsRent">Hello Keys perçoit les loyers ?</Label></div>
-                      {helloKeysCollectsRent && (
-                        <>
-                          <div className="space-y-2"><Label>Sources de paiement</Label><ToggleGroup type="multiple" value={paymentSources} onValueChange={setPaymentSources}><ToggleGroupItem value="stripe">Stripe</ToggleGroupItem><ToggleGroupItem value="airbnb">Airbnb</ToggleGroupItem></ToggleGroup></div>
-                          <div className="flex items-center space-x-2"><Checkbox id="deductInvoice" checked={deductInvoice} onCheckedChange={(checked) => setDeductInvoice(!!checked)} /><Label htmlFor="deductInvoice">Déduire la facture des loyers ?</Label></div>
-                          {deductInvoice && (
-                            <div className="space-y-2"><Label>Déduire sur</Label><Select value={deductionSource} onValueChange={setDeductionSource}><SelectTrigger><SelectValue placeholder="Choisir une source" /></SelectTrigger><SelectContent>{paymentSources.map(source => <SelectItem key={source} value={source}>{source.charAt(0).toUpperCase() + source.slice(1)}</SelectItem>)}</SelectContent></Select></div>
-                          )}
-                        </>
-                      )}
-                    </div>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button className="w-full" disabled={busy || processedData.length === 0 || shouldBlockInvoiceCreation}>
@@ -568,7 +581,12 @@ const AdminInvoiceGenerationPage: React.FC = () => {
                   <Table className="w-full text-xs [&_th]:px-2 [&_th]:py-2 [&_th]:h-auto [&_td]:px-2 [&_td]:py-1.5">
                     <TableHeader>
                       <TableRow>
-                        {helloKeysCollectsRent && <TableHead><Checkbox onCheckedChange={(checked) => handleSelectAll(!!checked)} /></TableHead>}
+                        {helloKeysCollectsRent && <TableHead><Checkbox
+                          aria-label="Sélectionner tous les séjours éligibles pour les virements"
+                          checked={checkedTransferCount === 0 ? false : checkedTransferCount === transferableIndices.size ? true : 'indeterminate'}
+                          disabled={busy || transferableIndices.size === 0}
+                          onCheckedChange={checked => setSelectedReservations(checked === true ? transferableIndices : new Set())}
+                        /></TableHead>}
                         <TableHead>Portail</TableHead>
                         <TableHead>Voyageur</TableHead>
                         <TableHead>Arrivée</TableHead>
@@ -586,11 +604,15 @@ const AdminInvoiceGenerationPage: React.FC = () => {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {isLoading ? Array.from({ length: 5 }).map((_, i) => <TableRow key={i}><TableCell colSpan={detailColumns}><Skeleton className="h-8 w-full" /></TableCell></TableRow>) : cadenceEntries?.length ? cadenceEntries.map(entry => (
-                        <CadenceStatementReviewRow key={entry.metadata.id} entry={entry} disabled={busy} onReview={reviewCadenceEntry} />
+                      {isLoading ? Array.from({ length: 5 }).map((_, i) => <TableRow key={i}><TableCell colSpan={detailColumns}><Skeleton className="h-8 w-full" /></TableCell></TableRow>) : cadenceEntries?.length ? cadenceEntries.map((entry, index) => (
+                        <CadenceStatementReviewRow key={entry.metadata.id} entry={entry} disabled={busy} onReview={reviewCadenceEntry} transferSelection={helloKeysCollectsRent ? {
+                          checked: transferableIndices.has(index) && selectedReservations.has(index),
+                          disabled: busy || !transferableIndices.has(index),
+                          onChange: checked => selectReservation(index, checked),
+                        } : undefined} />
                       )) : !cadenceEntries && processedData.length > 0 ? processedData.map((row, index) => (
                         <TableRow key={index} className={cn(isBookingWithZeroPaymentFee(row) && "bg-red-50 hover:bg-red-100 dark:bg-red-950/40 dark:hover:bg-red-950/60")}>
-                          {helloKeysCollectsRent && <TableCell><Checkbox checked={selectedReservations.has(index)} onCheckedChange={(checked) => { const newSet = new Set(selectedReservations); if (checked) newSet.add(index); else newSet.delete(index); setSelectedReservations(newSet); }} /></TableCell>}
+                          {helloKeysCollectsRent && <TableCell><Checkbox aria-label={`Inclure ${row.voyageur} dans le virement`} checked={selectedReservations.has(index)} disabled={busy} onCheckedChange={checked => selectReservation(index, checked === true)} /></TableCell>}
                           <TableCell>{row.portail}</TableCell>
                           <TableCell>{row.voyageur}</TableCell>
                           <TableCell>{row.arrivee}</TableCell>
@@ -641,20 +663,45 @@ const AdminInvoiceGenerationPage: React.FC = () => {
               </CardContent>
             </Card>
 
-            {helloKeysCollectsRent && selectedReservations.size > 0 && (
+            {helloKeysCollectsRent && (cadenceReady || selectedReservations.size > 0) && (
               <Card className="shadow-md">
-                <CardHeader><CardTitle>5. Virements à effectuer</CardTitle></CardHeader>
+                <CardHeader>
+                  <CardTitle>5. Virements à effectuer</CardTitle>
+                  {cadenceReady && <CardDescription>
+                    Cochez uniquement les séjours dont Hello Keys perçoit les loyers. Comme avant, Airbnb est regroupé à part ; les autres séjours cochés sont classés sous Stripe. Vérifiez la source et les montants estimés avant tout paiement.
+                  </CardDescription>}
+                </CardHeader>
                 <CardContent className="space-y-4">
-                  {Object.entries(transfersBySource).map(([source, data]) => data.reservations.length > 0 && (
-                    <div key={source}>
-                      <h3 className="font-semibold mb-2">Depuis {source.charAt(0).toUpperCase() + source.slice(1)}</h3>
-                      <Table>
-                        <TableHeader><TableRow><TableHead>Voyageur</TableHead><TableHead className="text-right">Montant à virer</TableHead></TableRow></TableHeader>
-                        <TableBody>{data.reservations.map((r, i) => <TableRow key={i}><TableCell>{r.voyageur}</TableCell><TableCell className="text-right">{r.montantVerse.toFixed(2)}€</TableCell></TableRow>)}</TableBody>
-                        <TableFooter><TableRow className="font-bold"><TableCell>Total à virer ({deductInvoice && deductionSource === source ? "facture déduite" : ""})</TableCell><TableCell className="text-right">{data.total.toFixed(2)}€</TableCell></TableRow></TableFooter>
-                      </Table>
-                    </div>
-                  ))}
+                  {cadenceReady && Object.keys(transfersBySource).length === 0 && (
+                    <p className="text-sm text-muted-foreground">{paymentSources.length ? 'Cochez les séjours à inclure dans le relevé détaillé. Un encaissement manquant doit être renseigné via « Modifier » avant de pouvoir être sélectionné.' : 'Choisissez Stripe ou Airbnb dans le résumé, puis cochez les séjours concernés.'}</p>
+                  )}
+                  {Object.entries(transfersBySource).map(([source, data]) => {
+                    if (!data.reservations.length) return null;
+                    const deduction = invoiceTotals.transferDetails.deductionInfo;
+                    const deducted = deduction.deducted && deduction.source === source;
+                    const estimated = data.reservations.some(row => row.cadence?.calculatedReceipt);
+                    return (
+                      <div key={source}>
+                        <h3 className="font-semibold mb-2">Depuis {source === 'airbnb' ? 'Airbnb' : 'Stripe'}</h3>
+                        <Table>
+                          <TableHeader><TableRow><TableHead>Voyageur</TableHead><TableHead className="text-right">Montant avant déduction</TableHead></TableRow></TableHeader>
+                          <TableBody>{data.reservations.map((row, index) => (
+                            <TableRow key={row.cadence?.id ?? index}>
+                              <TableCell>{row.voyageur}</TableCell>
+                              <TableCell className="text-right">{row.montantVerse.toFixed(2)} €{row.cadence?.calculatedReceipt && <span className="ml-2 text-muted-foreground">Estimé</span>}</TableCell>
+                            </TableRow>
+                          ))}</TableBody>
+                          <TableFooter>
+                            {cadenceReady && deducted && <TableRow><TableCell>Facture Hello Keys TTC déduite</TableCell><TableCell className="text-right">−{totalFacture.toFixed(2)} €</TableCell></TableRow>}
+                            <TableRow className="font-bold">
+                              <TableCell>{!cadenceReady && deducted ? 'Total avant déduction' : `Total à virer${estimated ? ' (estimé)' : ''}`}</TableCell>
+                              <TableCell className="text-right">{data.total.toFixed(2)} €</TableCell>
+                            </TableRow>
+                          </TableFooter>
+                        </Table>
+                      </div>
+                    );
+                  })}
                 </CardContent>
               </Card>
             )}

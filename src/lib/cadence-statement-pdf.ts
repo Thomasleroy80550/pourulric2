@@ -215,6 +215,26 @@ export async function prepareCadenceStatementPdf(statement: StatementDocument) {
     });
     y += 11;
   }
+  const transfers = Object.entries(totals.transferDetails?.sources ?? {}).filter(([, data]) => data.reservations.length > 0);
+  if (transfers.length) {
+    const height = 17 + transfers.length * 7;
+    if (y + 5 + height > bottom) nextPage();
+    y += 5;
+    box(left, y, contentWidth, height, paperGray, 2, line);
+    text('Virements à effectuer', left + 4, y + 6, 12, ink, true);
+    text('Montants préparés ; aucun virement bancaire n’est confirmé par ce relevé.', left + 4, y + 12, 8.5, muted);
+    transfers.forEach(([source, data], index) => {
+      const deduction = totals.transferDetails.deductionInfo;
+      const deducted = deduction?.deducted && deduction.source === source;
+      const estimated = (data.reservations as ProcessedReservation[]).some(row => row.cadence?.calculatedReceipt);
+      const label = `${source === 'airbnb' ? 'Airbnb' : 'Stripe'}${estimated ? ' · estimé' : ''}${deducted ? ` · facture TTC déduite (${money(totals.totalFacture)})` : ''}`;
+      const value = money(data.total);
+      const rowY = y + 19 + index * 7;
+      text(label, left + 4, rowY, 9, ink);
+      text(value, right - 4, rowY, 10, amountColor(value), true, 'right');
+    });
+    y += height;
+  }
   if (statement.admin_comment?.trim()) {
     const lines = wrap(statement.admin_comment.trim(), contentWidth - 8, 9);
     y += 5;

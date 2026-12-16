@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { TableCell, TableRow } from "@/components/ui/table";
@@ -21,10 +22,11 @@ const fields = [
 interface ReviewProps {
   entry: CadenceStatementEntry;
   disabled: boolean;
+  transferSelection?: { checked: boolean; disabled: boolean; onChange: (checked: boolean) => void };
   onReview: (id: string, amounts: CadenceStatementAmounts) => void;
 }
 
-export default function CadenceStatementReviewRow({ entry, disabled, onReview }: ReviewProps) {
+export default function CadenceStatementReviewRow({ entry, disabled, transferSelection, onReview }: ReviewProps) {
   const [open, setOpen] = useState(false);
   const result = toProcessedCadenceStatement(entry);
   const defaults = result.cadence.defaultedAmounts ?? [];
@@ -38,6 +40,7 @@ export default function CadenceStatementReviewRow({ entry, disabled, onReview }:
   return (
     <>
       <TableRow>
+        {transferSelection && <TableCell><Checkbox aria-label={`Inclure ${entry.voyageur} dans le virement`} checked={transferSelection.checked} disabled={transferSelection.disabled} onCheckedChange={checked => transferSelection.onChange(checked === true)} /></TableCell>}
         <TableCell>{entry.portail}</TableCell>
         <TableCell>
           <div className="font-medium">{entry.voyageur}</div>

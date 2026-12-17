@@ -59,15 +59,21 @@ export function matchesVerifiedReservationScope(record: Record<string, unknown>,
     (record.environment == null || record.environment === environment);
 }
 
-async function markAssignmentReservationAgencies(db: SupabaseClient, agencies: ReadonlySet<string>) {
-  if (!agencies.size) return;
-  const values = Array.from(agencies);
-  const { error } = await db.from("channel_property_assignments")
-    .update({ reservation_agency_id: values[0] })
-    .is("reservation_agency_id", null)
-    .eq("environment", "production")
-    .in("agency_id", values);
-  if (error) throw error;
+async function markAssignmentReservationAgencies(db: SupabaseClient, job: Record<string, unknown>, agency: string) {
+  const [assignmentUpdate, jobUpdate] = await Promise.all([
+    db.from("channel_property_assignments")
+      .update({ reservation_agency_id: agency })
+      .is("reservation_agency_id", null)
+      .eq("property_id", job.property_id)
+      .eq("agency_id", job.agency_id)
+      .eq("environment", job.environment),
+    db.from("channel_reservation_sync_jobs")
+      .update({ reservation_agency_id: agency })
+      .eq("id", job.id),
+  ]);
+  if (assignmentUpdate.error) throw assignmentUpdate.error;
+  if (jobUpdate.error) throw jobUpdate.error;
+  console.info("[owner-channel-proxy] reservation agency verified and stored", { propertyId: job.property_id });
 }
 
 async function fetchPage(job: Record<string, unknown>, statement?: StatementPageScope) {
@@ -104,7 +110,7 @@ async function fetchPage(job: Record<string, unknown>, statement?: StatementPage
     throw new ReservationRequestError(403, "Le logement, l’agence ou l’environnement ne correspond pas à l’attribution. Import refusé.");
   }
   let coverage: Set<string> | null = null;
-  if ((statement || verifiedAgency) && agency_ids !== undefined) {
+  if (agency_ids !== undefined) {
     if (!Array.isArray(agency_ids)) return rejectPage("agency_coverage_invalid");
     const agencies = agency_ids.map(canonicalUuid);
     if (agencies.some(id => id === null)) return rejectPage("agency_coverage_invalid");
@@ -119,7 +125,6 @@ async function fetchPage(job: Record<string, unknown>, statement?: StatementPage
   }
   if (typeof fetched_at !== "string" || Number.isNaN(Date.parse(fetched_at))) return rejectPage("fetched_at_invalid");
   const raw = new Map<string, Record<string, unknown>>();
-  const discoveredAgencies = new Set<string>();
   const records = reservations as unknown[];
   let firstAgency: string | null = null;
   let statementAgency = statement?.agencyId ?? null;
@@ -148,14 +153,18 @@ async function fetchPage(job: Record<string, unknown>, statement?: StatementPage
       if (recordAgency) {
         if (firstAgency === null) firstAgency = recordAgency;
         if (recordAgency !== firstAgency) return rejectPage("reservation_multiple_agencies", index);
-        discoveredAgencies.add(recordAgency);
       }
     }
     raw.set(record.id, record);
   }
+  // Multi-agency keys: the reservation rows may carry the property's real agency, not the key agency.
+  // When it is stable for the whole page and declared in the key coverage, verify it and import in the same pass.
+  let effectiveAgency = verifiedAgency;
+  let discoveredAgency: string | null = null;
   if (!statement && !verifiedAgency && firstAgency && firstAgency !== canonicalUuid(assignedAgency)) {
-    return { reservations: [], rawReservations: [], next_cursor: typeof nextCursor === "string" ? nextCursor : null,
-      fetched_at, statementAgency, discoveredAgencies };
+    if (coverage && !coverage.has(firstAgency)) return rejectPage("discovered_agency_not_covered");
+    discoveredAgency = firstAgency;
+    effectiveAgency = firstAgency;
   }
   const rawReservations = Array.from(raw.values());
   // Only field names are logged, never guest or payment values or the private key.
@@ -164,12 +173,12 @@ async function fetchPage(job: Record<string, unknown>, statement?: StatementPage
     fields: Array.from(new Set(rawReservations.flatMap(record => Object.keys(record)))).sort().slice(0, 64),
   });
   return {
-    reservations: Array.from(raw, ([id, record]) => ({ ...normalizeReservationPayload(record, statementAgency ?? verifiedAgency ?? assignedAgency), id })),
+    reservations: Array.from(raw, ([id, record]) => ({ ...normalizeReservationPayload(record, statementAgency ?? effectiveAgency ?? assignedAgency), id })),
     rawReservations,
     next_cursor: typeof nextCursor === "string" ? nextCursor : null,
     fetched_at,
     statementAgency,
-    discoveredAgencies,
+    discoveredAgency,
   };
 }
 
@@ -317,7 +326,7 @@ export async function handleReservations(
     }
     if (job.status === "completed") return jobResponse(job);
     const page = await fetchPage(job);
-    if (page.discoveredAgencies?.size) await markAssignmentReservationAgencies(db, page.discoveredAgencies);
+    if (page.discoveredAgency) await markAssignmentReservationAgencies(db, job, page.discoveredAgency);
     const { data: progress, error: stageError } = await db.rpc("stage_channel_reservation_page", {
       p_job_id: job.id, p_user_id: userId, p_expected_cursor: job.next_cursor,
       p_next_cursor: page.next_cursor, p_reservations: page.reservations, p_fetched_at: page.fetched_at,

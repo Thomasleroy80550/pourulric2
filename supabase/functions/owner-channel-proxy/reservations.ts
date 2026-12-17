@@ -59,6 +59,17 @@ export function matchesVerifiedReservationScope(record: Record<string, unknown>,
     (record.environment == null || record.environment === environment);
 }
 
+async function markAssignmentReservationAgencies(db: SupabaseClient, agencies: ReadonlySet<string>) {
+  if (!agencies.size) return;
+  const values = Array.from(agencies);
+  const { error } = await db.from("channel_property_assignments")
+    .update({ reservation_agency_id: values[0] })
+    .is("reservation_agency_id", null)
+    .eq("environment", "production")
+    .in("agency_id", values);
+  if (error) throw error;
+}
+
 async function fetchPage(job: Record<string, unknown>, statement?: StatementPageScope) {
   const key = Deno.env.get("OWNER_SITE_PROPERTIES_API_KEY")?.trim();
   if (!key) throw new ReservationRequestError(503, "La clé privée du channel n’est pas configurée sur le serveur.");
@@ -108,8 +119,11 @@ async function fetchPage(job: Record<string, unknown>, statement?: StatementPage
   }
   if (typeof fetched_at !== "string" || Number.isNaN(Date.parse(fetched_at))) return rejectPage("fetched_at_invalid");
   const raw = new Map<string, Record<string, unknown>>();
+  const discoveredAgencies = new Set<string>();
+  const records = reservations as unknown[];
+  let firstAgency: string | null = null;
   let statementAgency = statement?.agencyId ?? null;
-  for (const [index, record] of (reservations as unknown[]).entries()) {
+  for (const [index, record] of records.entries()) {
     if (!isRecord(record)) return rejectPage("reservation_not_object", index);
     if (!isReservationId(record.id)) return rejectPage("reservation_id_invalid", index);
     if (statement) {
@@ -130,12 +144,18 @@ async function fetchPage(job: Record<string, unknown>, statement?: StatementPage
       if (record.property_id != null && (typeof record.property_id !== "string" || record.property_id.toLowerCase() !== job.property_id)) {
         return rejectPage("reservation_property_mismatch", index);
       }
-      if (record.agency_id != null && !isSameAgency(record.agency_id, assignedAgency)) {
-        return rejectPage(canonicalUuid(record.agency_id) ? "reservation_agency_mismatch" : "reservation_agency_invalid", index,
-          "Cadence a renvoyé une agence différente ou invalide. L’agence réelle de ce logement doit être vérifiée avant l’import.");
+      const recordAgency = canonicalUuid(record.agency_id);
+      if (recordAgency) {
+        if (firstAgency === null) firstAgency = recordAgency;
+        if (recordAgency !== firstAgency) return rejectPage("reservation_multiple_agencies", index);
+        discoveredAgencies.add(recordAgency);
       }
     }
     raw.set(record.id, record);
+  }
+  if (!statement && !verifiedAgency && firstAgency && firstAgency !== canonicalUuid(assignedAgency)) {
+    return { reservations: [], rawReservations: [], next_cursor: typeof nextCursor === "string" ? nextCursor : null,
+      fetched_at, statementAgency, discoveredAgencies };
   }
   const rawReservations = Array.from(raw.values());
   // Only field names are logged, never guest or payment values or the private key.
@@ -149,6 +169,7 @@ async function fetchPage(job: Record<string, unknown>, statement?: StatementPage
     next_cursor: typeof nextCursor === "string" ? nextCursor : null,
     fetched_at,
     statementAgency,
+    discoveredAgencies,
   };
 }
 
@@ -296,6 +317,7 @@ export async function handleReservations(
     }
     if (job.status === "completed") return jobResponse(job);
     const page = await fetchPage(job);
+    if (page.discoveredAgencies?.size) await markAssignmentReservationAgencies(db, page.discoveredAgencies);
     const { data: progress, error: stageError } = await db.rpc("stage_channel_reservation_page", {
       p_job_id: job.id, p_user_id: userId, p_expected_cursor: job.next_cursor,
       p_next_cursor: page.next_cursor, p_reservations: page.reservations, p_fetched_at: page.fetched_at,

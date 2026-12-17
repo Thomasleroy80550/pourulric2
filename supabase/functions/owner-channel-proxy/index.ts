@@ -65,7 +65,7 @@ serve(async (req) => {
     if (adminActions.includes(body.action) && !isAdmin) return json({ error: "Accès réservé aux administrateurs." }, 403);
 
     if (body.action === "season_send") return json(await sendSeasonToCadence(db, body, auth.user.id, isAdmin));
-    if (["reservation_sources", "reservation_cache", "reservation_sync_start", "reservation_sync_page", "reservation_sample", "reservation_statement"].includes(body.action)) {
+    if (["reservation_sources", "reservation_my_sources", "reservation_cache", "reservation_sync_start", "reservation_sync_page", "reservation_sample", "reservation_statement"].includes(body.action)) {
       return json(await handleReservations(db, body, auth.user.id, isAdmin, upstream));
     }
     if (["calendar", "blocks", "block_create", "cleaning_list", "cleaning_detail", "reviews_cache", "reviews_sync_start", "reviews_sync_page", "photo_reorder", "pricing_read", "pricing_replace"].includes(body.action)) {

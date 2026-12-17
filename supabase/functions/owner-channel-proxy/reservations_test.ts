@@ -1,9 +1,19 @@
-import { statementReservationAgency } from './reservations.ts';
+import { matchesVerifiedReservationScope, statementReservationAgency } from './reservations.ts';
 
 const propertyId = '11111111-1111-4111-8111-111111111111';
 const keyAgency = '22222222-2222-4222-8222-222222222222';
 const realAgency = '33333333-3333-4333-8333-333333333333';
 const row = { property_id: propertyId, agency_id: realAgency };
+
+Deno.test('the owner import requires the assigned property and its verified real agency on every row', () => {
+  if (!matchesVerifiedReservationScope(row, propertyId, realAgency, 'production') ||
+      matchesVerifiedReservationScope({ ...row, agency_id: keyAgency }, propertyId, realAgency, 'production') ||
+      matchesVerifiedReservationScope({ ...row, property_id: null }, propertyId, realAgency, 'production') ||
+      matchesVerifiedReservationScope({ ...row, property_id: keyAgency }, propertyId, realAgency, 'production') ||
+      matchesVerifiedReservationScope({ ...row, environment: 'test' }, propertyId, realAgency, 'production')) {
+    throw new Error('A row did not honor the verified property, agency and environment');
+  }
+});
 
 Deno.test('the agency used in a statement comes from the matching reservation, not the key', () => {
   const result = statementReservationAgency(row, propertyId, null, new Set([keyAgency, realAgency]));

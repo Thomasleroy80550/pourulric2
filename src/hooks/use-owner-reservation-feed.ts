@@ -45,14 +45,15 @@ export function useOwnerReservationFeed(legacyRooms: UserRoom[] = emptyRooms, le
   const { session, profile } = useSession();
   const client = useQueryClient();
   const userId = session?.user.id;
-  const enabled = !!userId && profile?.role === "user" && !profile.is_banned && !profile.is_payment_suspended && !profile.is_contract_terminated;
-  const sourceKey = ["owner-reservation-sources", userId];
+  const enabled = !!userId && (profile?.role === "user" || profile?.role === "admin") &&
+    !profile.is_banned && !profile.is_payment_suspended && !profile.is_contract_terminated;
+  const sourceKey = ["owner-reservation-sources", userId, "personal"];
   const sources = useQuery({
     queryKey: sourceKey, enabled, staleTime: 60 * 1000, retry: false,
     queryFn: async () => {
       const all: ReservationSource[] = [];
       let cursor: string | null = null;
-      do { const page = await getReservationSources(cursor); all.push(...page.sources); cursor = page.next_cursor; } while (cursor);
+      do { const page = await getReservationSources(cursor, true); all.push(...page.sources); cursor = page.next_cursor; } while (cursor);
       return all;
     },
   });

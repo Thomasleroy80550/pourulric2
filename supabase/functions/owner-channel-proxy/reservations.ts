@@ -54,6 +54,11 @@ export function statementReservationAgency(record: Record<string, unknown>, prop
     (!agencyId || agency === agencyId) && (!coverage || coverage.has(agency)) ? agency : null;
 }
 
+export function matchesVerifiedReservationScope(record: Record<string, unknown>, propertyId: string, agencyId: string, environment: string) {
+  return canonicalUuid(record.property_id) === propertyId && canonicalUuid(record.agency_id) === agencyId &&
+    (record.environment == null || record.environment === environment);
+}
+
 async function fetchPage(job: Record<string, unknown>, statement?: StatementPageScope) {
   const key = Deno.env.get("OWNER_SITE_PROPERTIES_API_KEY")?.trim();
   if (!key) throw new ReservationRequestError(503, "La clé privée du channel n’est pas configurée sur le serveur.");
@@ -81,17 +86,19 @@ async function fetchPage(job: Record<string, unknown>, statement?: StatementPage
   if (!isRecord(data)) return rejectPage("invalid_response_object");
   const { reservations, property_id, agency_id, agency_ids, environment, next_cursor: nextCursor, fetched_at } = data;
   const assignedAgency = job.agency_id;
+  const verifiedAgency = canonicalUuid(job.reservation_agency_id);
   if (typeof property_id !== "string" || property_id.toLowerCase() !== job.property_id ||
       typeof assignedAgency !== "string" || (statement ? !canonicalUuid(agency_id) : !isSameAgency(agency_id, assignedAgency)) ||
-      environment !== job.environment) {
+      typeof environment !== "string" || environment !== job.environment) {
     throw new ReservationRequestError(403, "Le logement, l’agence ou l’environnement ne correspond pas à l’attribution. Import refusé.");
   }
   let coverage: Set<string> | null = null;
-  if (statement && agency_ids !== undefined) {
+  if ((statement || verifiedAgency) && agency_ids !== undefined) {
     if (!Array.isArray(agency_ids)) return rejectPage("agency_coverage_invalid");
     const agencies = agency_ids.map(canonicalUuid);
     if (agencies.some(id => id === null)) return rejectPage("agency_coverage_invalid");
     coverage = new Set(agencies.filter((id): id is string => id !== null));
+    if (verifiedAgency && !coverage.has(verifiedAgency)) return rejectPage("verified_agency_not_covered");
   }
   if (!Array.isArray(reservations)) return rejectPage("reservations_not_array");
   if (reservations.length > 100) return rejectPage("reservations_over_limit");
@@ -114,13 +121,18 @@ async function fetchPage(job: Record<string, unknown>, statement?: StatementPage
         throw new ReservationRequestError(403, "Vous n’êtes pas habilité à la facturation de l’agence réelle de ce logement.");
       }
       statementAgency = agency;
+    } else if (verifiedAgency) {
+      if (!matchesVerifiedReservationScope(record, property_id.toLowerCase(), verifiedAgency, environment)) {
+        return rejectPage("verified_reservation_scope_mismatch", index,
+          "Une réservation ne correspond pas au logement, à son agence Cadence vérifiée ou à son environnement. Import refusé.");
+      }
     } else {
       if (record.property_id != null && (typeof record.property_id !== "string" || record.property_id.toLowerCase() !== job.property_id)) {
         return rejectPage("reservation_property_mismatch", index);
       }
       if (record.agency_id != null && !isSameAgency(record.agency_id, assignedAgency)) {
         return rejectPage(canonicalUuid(record.agency_id) ? "reservation_agency_mismatch" : "reservation_agency_invalid", index,
-          "Cadence a renvoyé un identifiant d’agence différent ou invalide pour une réservation de ce logement. Import refusé.");
+          "Cadence a renvoyé une agence différente ou invalide. L’agence réelle de ce logement doit être vérifiée avant l’import.");
       }
     }
     raw.set(record.id, record);
@@ -132,7 +144,7 @@ async function fetchPage(job: Record<string, unknown>, statement?: StatementPage
     fields: Array.from(new Set(rawReservations.flatMap(record => Object.keys(record)))).sort().slice(0, 64),
   });
   return {
-    reservations: Array.from(raw, ([id, record]) => ({ ...normalizeReservationPayload(record, statementAgency ?? assignedAgency), id })),
+    reservations: Array.from(raw, ([id, record]) => ({ ...normalizeReservationPayload(record, statementAgency ?? verifiedAgency ?? assignedAgency), id })),
     rawReservations,
     next_cursor: typeof nextCursor === "string" ? nextCursor : null,
     fetched_at,
@@ -172,7 +184,7 @@ async function getReservationSample(db: SupabaseClient, body: Record<string, unk
   const sample = matches[0];
   if (!sample) return { sample: null };
 
-  const { data: link, error: linkError } = await db.from("channel_property_assignments").select("id,property_name")
+  const { data: link, error: linkError } = await db.from("channel_property_assignments").select("id,property_name,reservation_agency_id")
     .eq("property_id", sample.property_id).eq("agency_id", sample.agency_id).eq("environment", sample.environment)
     .order("id").limit(1).maybeSingle();
   if (linkError) throw linkError;
@@ -184,7 +196,8 @@ async function getReservationSample(db: SupabaseClient, body: Record<string, unk
 
   const { check_in, check_out } = sample.payload;
   const stay = validDate(check_in) && validDate(check_out) && check_in < check_out ? { sync_from: check_in, sync_to: check_out } : {};
-  const page = await fetchPage({ property_id: sample.property_id, agency_id: sample.agency_id, environment: sample.environment, ...stay });
+  const page = await fetchPage({ property_id: sample.property_id, agency_id: sample.agency_id,
+    environment: sample.environment, reservation_agency_id: link.reservation_agency_id, ...stay });
   const reservation = page.rawReservations.find(record => record.id === sample.id);
   if (!reservation) return { sample: null };
   const departure = reservation.check_out;
@@ -262,10 +275,10 @@ export async function handleReservations(
     return getStatementReservations(db, body, userId);
   }
   if (body.action === "reservation_sample") return getReservationSample(db, body);
-  if (body.action === "reservation_sources") {
+  if (body.action === "reservation_sources" || body.action === "reservation_my_sources") {
     if (body.cursor != null && (typeof body.cursor !== "string" || !uuid.test(body.cursor))) throw new ReservationRequestError(400, "Curseur invalide.");
     let query = db.from("channel_property_assignments").select("*, profiles(first_name,last_name), user_rooms(id,room_id,room_name)").order("id").limit(100);
-    if (!isAdmin) query = query.eq("client_profile_id", userId);
+    if (!isAdmin || body.action === "reservation_my_sources") query = query.eq("client_profile_id", userId);
     if (body.cursor) query = query.gt("id", body.cursor);
     const { data, error } = await query;
     if (error) throw error;
@@ -277,8 +290,9 @@ export async function handleReservations(
     if (error) throw error;
     if (!job) throw new ReservationRequestError(404, "Import introuvable.");
     const link = await source(db, job.assignment_id, userId, isAdmin);
-    if (link.property_id !== job.property_id || link.agency_id !== job.agency_id || link.environment !== job.environment) {
-      throw new ReservationRequestError(403, "L’attribution a changé. Import refusé.");
+    if (link.property_id !== job.property_id || link.agency_id !== job.agency_id || link.environment !== job.environment ||
+        link.reservation_agency_id !== job.reservation_agency_id) {
+      throw new ReservationRequestError(403, "L’attribution a changé. Relancez l’import.");
     }
     if (job.status === "completed") return jobResponse(job);
     const page = await fetchPage(job);
@@ -319,9 +333,12 @@ export async function handleReservations(
       }
     }
     if (body.restart !== true) {
-      const { data: pending, error } = await db.from("channel_reservation_sync_jobs").select("*")
-        .eq("assignment_id", link.id).eq("requested_by", userId).eq("scope_key", dates.key).eq("status", "syncing")
-        .order("created_at", { ascending: false }).limit(1).maybeSingle();
+      const query = db.from("channel_reservation_sync_jobs").select("*")
+        .eq("assignment_id", link.id).eq("requested_by", userId).eq("scope_key", dates.key).eq("status", "syncing");
+      const matchingAgency = link.reservation_agency_id === null
+        ? query.is("reservation_agency_id", null)
+        : query.eq("reservation_agency_id", link.reservation_agency_id);
+      const { data: pending, error } = await matchingAgency.order("created_at", { ascending: false }).limit(1).maybeSingle();
       if (error) throw error;
       if (pending) return jobResponse(pending);
     }
@@ -346,6 +363,7 @@ export async function handleReservations(
     }
     const { data: job, error } = await db.from("channel_reservation_sync_jobs").insert({
       assignment_id: link.id, requested_by: userId, property_id: link.property_id, agency_id: link.agency_id,
+      reservation_agency_id: link.reservation_agency_id,
       environment: link.environment, scope_key: dates.key, sync_from: dates.from, sync_to: dates.to,
     }).select("*").single();
     if (error) throw error;

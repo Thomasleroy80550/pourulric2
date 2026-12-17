@@ -103,7 +103,7 @@ const OwnerReservationDialog: React.FC<OwnerReservationDialogProps> = ({
   const [confirmCancellation, setConfirmCancellation] = useState(false);
   const queryClient = useQueryClient();
   const { data: channelSources = [], isSuccess: channelSourcesLoaded } = useQuery({
-    queryKey: ['owner-reservation-sources', profile?.id],
+    queryKey: ['owner-reservation-sources', profile?.id, 'personal'],
     enabled: isOpen && Boolean(profile?.id),
     staleTime: 60 * 1000,
     retry: false,
@@ -111,7 +111,7 @@ const OwnerReservationDialog: React.FC<OwnerReservationDialogProps> = ({
       const sources: ReservationSource[] = [];
       let cursor: string | null = null;
       do {
-        const page = await getReservationSources(cursor);
+        const page = await getReservationSources(cursor, true);
         sources.push(...page.sources);
         cursor = page.next_cursor;
       } while (cursor);

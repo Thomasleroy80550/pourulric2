@@ -100,7 +100,8 @@ export const getCadenceStatementReservations = (assignmentId: string, from: stri
   request<{ agency_id: string | null; reservations: (CadenceReservationPayload & { id: string })[] }>({ action: "reservation_statement", assignment_id: assignmentId, from, to });
 export const getCadenceReservationSample = (selection: { from?: string; to?: string; reservation_id?: string }, live = false) =>
   request<{ sample: CadenceReservationSample | null }>({ action: "reservation_sample", ...selection, live });
-export const getReservationSources = (cursor: string | null = null) => request<{ sources: ReservationSource[]; next_cursor: string | null }>({ action: "reservation_sources", cursor });
+export const getReservationSources = (cursor: string | null = null, personal = false) =>
+  request<{ sources: ReservationSource[]; next_cursor: string | null }>({ action: personal ? "reservation_my_sources" : "reservation_sources", cursor });
 export const getImportedChannelReservations = (assignmentId: string, from: string, to: string, includeInactive: boolean, cursor: string | null = null) =>
   request<ReservationCachePage>({ action: "reservation_cache", assignment_id: assignmentId, from, to, include_inactive: includeInactive, cursor });
 export const startChannelReservationSync = (assignmentId: string, from: string, to: string, restart = false, automatic = false) =>

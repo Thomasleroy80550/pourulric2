@@ -108,9 +108,11 @@ export function useOwnerReservationFeed(legacyRooms: UserRoom[] = emptyRooms, le
   const display = useMemo(() => {
     if (!enabled) return { rooms: legacyRooms, reservations: legacyReservations, replacedRoomIds: new Set<string>() };
     const channelRooms = (sources.data || []).map(channelRoom);
+    const importedChannelRoomIds = new Set<string>();
     const channelReservations = (cache.data || []).flatMap(item => {
       const source = sources.data?.find(source => source.id === item.assignmentId);
       if (!source) return [];
+      if (item.hasImport) importedChannelRoomIds.add(channelRoom(source).id);
       return selectCadenceStays(item.records).map(record => displayChannelReservation(record, source))
         .filter((record): record is KrossbookingReservation => record !== null);
     });
@@ -119,7 +121,7 @@ export function useOwnerReservationFeed(legacyRooms: UserRoom[] = emptyRooms, le
       if (!source) return [];
       return item.blocks.map(block => displayChannelBlock(block, source));
     });
-    return mergeOwnerReservationDisplay(legacyRooms, legacyReservations, channelRooms, [...channelReservations, ...channelBlocks]);
+    return mergeOwnerReservationDisplay(legacyRooms, legacyReservations, channelRooms, [...channelReservations, ...channelBlocks], importedChannelRoomIds);
   }, [enabled, legacyRooms, legacyReservations, sources.data, cache.data, blocks.data]);
   return {
     ...display,

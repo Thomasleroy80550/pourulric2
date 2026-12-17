@@ -74,15 +74,29 @@ export function displayChannelBlock(block: ChannelBlock, source: ReservationSour
   };
 }
 
+export function matchesPlanningRoom(reservation: KrossbookingReservation, room: UserRoom) {
+  const roomId = room.room_id.trim();
+  const reservationRoomId = reservation.krossbooking_room_id?.trim() ?? "";
+  if (reservation.reservation_source === "owner_channel" || roomId.startsWith("channel:")) {
+    return Boolean(reservationRoomId) && reservationRoomId === roomId;
+  }
+  const normalize = (value?: string) => value?.trim().toLowerCase() ?? "";
+  const byId = Boolean(reservationRoomId) && [roomId, room.room_id_2].some(id => normalize(id) === normalize(reservationRoomId));
+  const name = normalize(reservation.property_name);
+  return byId || (Boolean(name) && name === normalize(room.room_name));
+}
+
 export function mergeOwnerReservationDisplay(
   legacyRooms: UserRoom[],
   legacyReservations: KrossbookingReservation[],
   channelRooms: UserRoom[],
   channelReservations: KrossbookingReservation[],
+  importedChannelRoomIds: ReadonlySet<string>,
 ) {
   const legacyById = new Map(legacyRooms.map(room => [room.id, room]));
   const importedRoomIds = new Map<string, string>();
   const replacedRoomIds = new Set<string>();
+  const syncedLegacyRoomIds = new Set<string>();
   const extraRooms: UserRoom[] = [];
 
   for (const room of channelRooms) {
@@ -90,6 +104,7 @@ export function mergeOwnerReservationDisplay(
     if (linkedRoom) {
       importedRoomIds.set(room.room_id, linkedRoom.room_id);
       replacedRoomIds.add(linkedRoom.room_id);
+      if (importedChannelRoomIds.has(room.id)) syncedLegacyRoomIds.add(linkedRoom.room_id.trim());
     } else {
       extraRooms.push(room);
     }
@@ -100,8 +115,8 @@ export function mergeOwnerReservationDisplay(
     krossbooking_room_id: importedRoomIds.get(reservation.krossbooking_room_id) || reservation.krossbooking_room_id,
   }));
 
-  // Pour un logement explicitement lié à Cadence, les réservations Cadence remplacent Krossbooking.
-  const legacy = legacyReservations.filter(reservation => !replacedRoomIds.has(reservation.krossbooking_room_id));
+  // Un lien seul ne remplace pas les anciennes réservations : il faut un import complet.
+  const legacy = legacyReservations.filter(reservation => !syncedLegacyRoomIds.has(reservation.krossbooking_room_id.trim()));
 
   return {
     rooms: [...legacyRooms, ...extraRooms],

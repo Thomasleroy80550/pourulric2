@@ -12,6 +12,7 @@ import { fetchKrossbookingHousekeepingTasks, KrossbookingReservation, saveKrossb
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { UserRoom } from '@/lib/user-room-api';
+import { matchesPlanningRoom } from '@/lib/owner-reservation-display';
 import { useIsMobile } from '@/hooks/use-mobile';
 import ReservationActionsDialog from './ReservationActionsDialog';
 import OwnerReservationDialog from './OwnerReservationDialog';
@@ -815,17 +816,7 @@ const BookingPlanningGridStudio: React.FC<BookingPlanningGridStudioProps> = ({ r
 
                       {/* Reservation Bars */}
                       {reservations
-                        .filter((res) => {
-                          // Correspondance robuste: par id principal, id secondaire, OU nom exact normalisé
-                          const resId = norm(res.krossbooking_room_id);
-                          const resName = norm(res.property_name);
-                          const roomId1 = norm(room.room_id);
-                          const roomId2 = norm((room as any).room_id_2);
-                          const roomName = norm(room.room_name);
-                          const byId = !!resId && (resId === roomId1 || (!!roomId2 && resId === roomId2));
-                          const byName = !!resName && resName === roomName;
-                          return byId || byName;
-                        })
+                        .filter((res) => matchesPlanningRoom(res, room))
                         .map((reservation, idx) => {
                           // Filtre robuste annulation
                           const status = (reservation.status || '').toString().toUpperCase();
@@ -1117,17 +1108,7 @@ const BookingPlanningGridStudio: React.FC<BookingPlanningGridStudioProps> = ({ r
 
                         {/* Reservation Bars */}
                         {reservations
-                          .filter((res) => {
-                            // Correspondance robuste: par id principal, id secondaire, OU nom exact normalisé
-                            const resId = norm(res.krossbooking_room_id);
-                            const resName = norm(res.property_name);
-                            const roomId1 = norm(room.room_id);
-                            const roomId2 = norm((room as any).room_id_2);
-                            const roomName = norm(room.room_name);
-                            const byId = !!resId && (resId === roomId1 || (!!roomId2 && resId === roomId2));
-                            const byName = !!resName && resName === roomName;
-                            return byId || byName;
-                          })
+                          .filter((res) => matchesPlanningRoom(res, room))
                           .map((reservation, idx) => {
                             // Filtre robuste annulation
                             const status = (reservation.status || '').toString().toUpperCase();

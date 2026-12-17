@@ -9,6 +9,7 @@ import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameDay, addMont
 import { fr } from "date-fns/locale";
 import { UserRoom } from "@/lib/user-room-api";
 import { KrossbookingReservation } from "@/lib/krossbooking";
+import { matchesPlanningRoom } from "@/lib/owner-reservation-display";
 import SectionErrorBoundary from "@/components/SectionErrorBoundary";
 
 type Props = {
@@ -149,7 +150,7 @@ const BookingPlanningGridV2Inner: React.FC<Props> = ({ userRooms, reservations }
 
                 {/* Reservations bars */}
                 {reservations
-                  .filter(r => !r.status.toUpperCase().includes('CANC') && (r.property_name === room.room_name || r.krossbooking_room_id === room.room_id)
+                  .filter(r => !r.status.toUpperCase().includes('CANC') && matchesPlanningRoom(r, room)
                     && parseISO(r.check_in_date) < addMonths(startOfMonth(currentMonth), 1) && parseISO(r.check_out_date) > startOfMonth(currentMonth))
                   .map((r) => {
                     const { clampedStart, clampedEnd } = clampToMonth(r.check_in_date, r.check_out_date);

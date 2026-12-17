@@ -282,7 +282,7 @@ export default function ChannelPricingPlanner() {
         const assignments: ReservationSource[] = [];
         let cursor: string | null = null;
         do {
-          const page = await getReservationSources(cursor);
+          const page = await getReservationSources(cursor, true);
           assignments.push(...page.sources);
           cursor = page.next_cursor;
         } while (cursor);

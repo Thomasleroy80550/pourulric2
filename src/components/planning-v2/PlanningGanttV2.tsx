@@ -27,6 +27,7 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { UserRoom } from '@/lib/user-room-api';
 import { KrossbookingReservation } from '@/lib/krossbooking';
 import { reservationReference } from '@/lib/reservation-labels';
+import { matchesPlanningRoom as matchesRoom } from '@/lib/owner-reservation-display';
 
 /* -------------------------------------------------------------------------- */
 /*  Constantes de layout (desktop) — versions mobiles calculées plus bas      */
@@ -205,15 +206,6 @@ const PlanningGanttV2: React.FC<PlanningGanttV2Props> = ({ userRooms, reservatio
       (r) => norm(r.room_name).includes(q) || norm(r.room_id).includes(q) || norm(r.property_type).includes(q),
     );
   }, [userRooms, search]);
-
-  // Association réservation -> logement
-  const matchesRoom = (res: KrossbookingReservation, room: UserRoom): boolean => {
-    const resId = norm(res.krossbooking_room_id);
-    const resName = norm(res.property_name);
-    const byId = !!resId && (resId === norm(room.room_id) || (!!room.room_id_2 && resId === norm(room.room_id_2)));
-    const byName = !!resName && resName === norm(room.room_name);
-    return byId || byName;
-  };
 
   // Canaux présents dans les données
   const availableChannels = useMemo(() => {

@@ -16,7 +16,7 @@ import {
   startOfDay,
 } from 'date-fns';
 import { fr } from 'date-fns/locale';
-import { ChevronLeft, ChevronRight, CalendarDays, Search, Repeat, LogIn, LogOut, Building2, Home } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CalendarDays, Search, Repeat, LogIn, LogOut, Building2, Home, GripVertical } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
@@ -28,6 +28,9 @@ import { UserRoom } from '@/lib/user-room-api';
 import { KrossbookingReservation } from '@/lib/krossbooking';
 import { reservationReference } from '@/lib/reservation-labels';
 import { matchesPlanningRoom as matchesRoom } from '@/lib/owner-reservation-display';
+import { useSession } from '@/components/SessionContextProvider';
+import { updatePlanningRoomOrder } from '@/lib/profile-api';
+import { toast } from 'sonner';
 
 /* -------------------------------------------------------------------------- */
 /*  Constantes de layout (desktop) — versions mobiles calculées plus bas      */
@@ -165,7 +168,37 @@ const PlanningGanttV2: React.FC<PlanningGanttV2Props> = ({ userRooms, reservatio
   const [selectedRes, setSelectedRes] = useState<ParsedRes | null>(null);
   const [selectedRotation, setSelectedRotation] = useState<Rotation | null>(null);
 
+  const { profile } = useSession();
+  const [roomOrder, setRoomOrder] = useState<string[] | null>(null);
+  const [dragOverRoomId, setDragOverRoomId] = useState<string | null>(null);
+  const dragRoomId = useRef<string | null>(null);
+
   const wrapperRef = useRef<HTMLDivElement | null>(null);
+
+  // Ordre personnalisé des lignes (persisté sur le profil)
+  const savedOrder = roomOrder ?? profile?.planning_room_order ?? [];
+  const orderedRooms = useMemo(() => {
+    if (!savedOrder.length) return userRooms;
+    const rank = new Map(savedOrder.map((id, index) => [id, index]));
+    return [...userRooms].sort((a, b) => (rank.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (rank.get(b.id) ?? Number.MAX_SAFE_INTEGER));
+  }, [userRooms, savedOrder]);
+
+  const handleRoomDrop = (targetId: string) => {
+    const sourceId = dragRoomId.current;
+    dragRoomId.current = null;
+    setDragOverRoomId(null);
+    if (!sourceId || sourceId === targetId) return;
+    const ids = orderedRooms.map((room) => room.id);
+    const from = ids.indexOf(sourceId);
+    const to = ids.indexOf(targetId);
+    if (from < 0 || to < 0) return;
+    const next = [...ids];
+    next.splice(to, 0, next.splice(from, 1)[0]);
+    setRoomOrder(next);
+    updatePlanningRoomOrder(next).catch((error) => {
+      toast.error(error instanceof Error ? error.message : "Impossible d'enregistrer l'ordre des logements.");
+    });
+  };
 
   // Mesure de la largeur pour calculer les colonnes de débordement (mois suivant)
   useEffect(() => {
@@ -201,11 +234,11 @@ const PlanningGanttV2: React.FC<PlanningGanttV2Props> = ({ userRooms, reservatio
   // Logements filtrés par recherche
   const filteredRooms = useMemo(() => {
     const q = norm(search);
-    if (!q) return userRooms;
-    return userRooms.filter(
+    if (!q) return orderedRooms;
+    return orderedRooms.filter(
       (r) => norm(r.room_name).includes(q) || norm(r.room_id).includes(q) || norm(r.property_type).includes(q),
     );
-  }, [userRooms, search]);
+  }, [orderedRooms, search]);
 
   // Canaux présents dans les données
   const availableChannels = useMemo(() => {
@@ -510,8 +543,17 @@ const PlanningGanttV2: React.FC<PlanningGanttV2Props> = ({ userRooms, reservatio
                 );
                 const avatarColor = avatarColorFor(room.room_name || room.id);
 
+                const canReorder = orderedRooms.length > 1 && !search && !!profile;
+
                 return (
-                  <div key={room.id} className="flex" style={{ height: ROW_H }}>
+                  <div
+                    key={room.id}
+                    className={cn('flex', dragOverRoomId === room.id && 'ring-2 ring-inset ring-blue-400 dark:ring-blue-500')}
+                    style={{ height: ROW_H }}
+                    onDragOver={canReorder ? (event) => { event.preventDefault(); setDragOverRoomId(room.id); } : undefined}
+                    onDragLeave={canReorder ? () => setDragOverRoomId((current) => (current === room.id ? null : current)) : undefined}
+                    onDrop={canReorder ? (event) => { event.preventDefault(); handleRoomDrop(room.id); } : undefined}
+                  >
                     {/* Colonne fixe logement */}
                     <div
                       className={cn(
@@ -520,6 +562,22 @@ const PlanningGanttV2: React.FC<PlanningGanttV2Props> = ({ userRooms, reservatio
                       )}
                       style={{ width: LABEL_W, minWidth: LABEL_W }}
                     >
+                      {canReorder && (
+                        <button
+                          type="button"
+                          draggable
+                          onDragStart={(event) => {
+                            dragRoomId.current = room.id;
+                            event.dataTransfer.effectAllowed = 'move';
+                          }}
+                          onDragEnd={() => { dragRoomId.current = null; setDragOverRoomId(null); }}
+                          className="flex-shrink-0 cursor-grab rounded p-0.5 text-slate-300 hover:text-slate-500 active:cursor-grabbing dark:text-slate-600 dark:hover:text-slate-400"
+                          title="Glisser pour déplacer ce logement"
+                          aria-label={`Réorganiser ${room.room_name}`}
+                        >
+                          <GripVertical className="h-4 w-4" />
+                        </button>
+                      )}
                       <div
                         className={cn(
                           'flex-shrink-0 flex items-center justify-center h-7 w-7 sm:h-9 sm:w-9 rounded-lg text-white text-[10px] sm:text-xs font-bold shadow-sm',

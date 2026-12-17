@@ -79,6 +79,8 @@ export interface UserProfile {
   home_city?: string;
   // Date de confirmation de l'adresse du logement
   property_address_confirmed_at?: string;
+  // Ordre personnalisé des lignes de logements dans le planning
+  planning_room_order?: string[];
 }
 
 export async function getProfile(): Promise<UserProfile | null> {
@@ -166,6 +168,20 @@ export async function updateProfile(updates: Partial<Omit<UserProfile, 'id' | 'r
     throw new Error(`Erreur lors de la mise à jour du profil : ${error.message}`);
   }
   return data;
+}
+
+export async function updatePlanningRoomOrder(order: string[]): Promise<void> {
+  const { data: { user }, error: userError } = await supabase.auth.getUser();
+  if (userError || !user) {
+    throw new Error("Utilisateur non authentifié.");
+  }
+  const { error } = await supabase
+    .from('profiles')
+    .update({ planning_room_order: order })
+    .eq('id', user.id);
+  if (error) {
+    throw new Error(`Erreur lors de l'enregistrement de l'ordre des logements : ${error.message}`);
+  }
 }
 
 export async function sendSmsOtp(phoneNumber: string): Promise<void> {

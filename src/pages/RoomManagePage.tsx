@@ -147,7 +147,7 @@ const RoomManagePage = () => {
         aria-current={active ? 'page' : undefined}
         onClick={() => setActiveSection(section.id)}
         className={cn(
-          'flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] font-medium transition-all lg:w-full',
+          'flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-1 text-left text-[13px] font-medium transition-all lg:w-full',
           active
             ? 'bg-primary/10 text-primary shadow-sm ring-1 ring-primary/20'
             : 'text-muted-foreground hover:bg-muted hover:text-foreground'
@@ -163,39 +163,36 @@ const RoomManagePage = () => {
 
   return (
     <MainLayout>
-      <div className="mx-auto max-w-5xl space-y-3">
-        <Link to="/my-rooms" className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-primary">
-          <ArrowLeft className="h-3.5 w-3.5" /> Mes logements
-        </Link>
-
-        <header className="flex items-center gap-3 rounded-xl border bg-gradient-to-r from-primary/5 via-card to-card p-3 shadow-sm">
+      <div className="mx-auto max-w-5xl space-y-2">
+        <header className="flex items-center gap-3 rounded-xl border bg-gradient-to-r from-primary/5 via-card to-card p-2 shadow-sm sm:px-3">
+          <Button asChild variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label="Retour à mes logements">
+            <Link to="/my-rooms"><ArrowLeft className="h-4 w-4" /></Link>
+          </Button>
           {photo ? (
-            <img src={photo.url} alt={photo.caption || displayName} className="h-12 w-16 shrink-0 rounded-lg border object-cover shadow-sm sm:h-14 sm:w-20" />
+            <img src={photo.url} alt={photo.caption || displayName} className="h-10 w-14 shrink-0 rounded-md border object-cover" />
           ) : (
-            <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded-lg border bg-primary/5 sm:h-14 sm:w-20">
-              <Building2 className="h-5 w-5 text-primary/40" />
+            <div className="flex h-10 w-14 shrink-0 items-center justify-center rounded-md border bg-primary/5">
+              <Building2 className="h-4 w-4 text-primary/40" />
             </div>
           )}
-          <div className="min-w-0">
-            <h1 className="truncate text-base font-bold tracking-tight sm:text-lg">{displayName}</h1>
-            <div className="mt-1 flex flex-wrap items-center gap-1.5">
-              <span className="truncate text-xs text-muted-foreground">{room.room_name}</span>
-              {channelProperty && (
-                <Badge className="h-4 bg-emerald-100 px-1.5 text-[10px] font-medium text-emerald-700 hover:bg-emerald-100">
-                  <span className="mr-1 h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                  Connecté à Cadence
-                </Badge>
-              )}
-            </div>
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
+            <h1 className="truncate text-sm font-bold tracking-tight sm:text-base">{displayName}</h1>
+            {channelProperty && (
+              <Badge className="h-4 bg-emerald-100 px-1.5 text-[10px] font-medium text-emerald-700 hover:bg-emerald-100">
+                <span className="mr-1 h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                Connecté à Cadence
+              </Badge>
+            )}
+            <span className="hidden truncate text-xs text-muted-foreground sm:inline">{room.room_name}</span>
           </div>
         </header>
 
-        <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[220px_1fr] lg:items-start">
+        <div className="flex flex-col gap-2 lg:grid lg:grid-cols-[220px_1fr] lg:items-start">
           <nav className="lg:sticky lg:top-4" aria-label="Réglages du logement">
-            <div className="flex gap-1.5 overflow-x-auto rounded-xl border bg-card p-1.5 shadow-sm lg:block lg:space-y-3 lg:overflow-visible lg:p-2">
+            <div className="flex gap-1.5 overflow-x-auto rounded-xl border bg-card p-1.5 shadow-sm lg:block lg:space-y-2 lg:overflow-visible">
               {visibleGroups.map(group => (
                 <div key={group.title} className="flex gap-1.5 lg:block">
-                  <p className="hidden px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground lg:block">{group.title}</p>
+                  <p className="hidden px-2.5 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground lg:block">{group.title}</p>
                   <div className="flex gap-1.5 lg:block lg:space-y-0.5">{group.sections.map(navButton)}</div>
                 </div>
               ))}
@@ -203,14 +200,11 @@ const RoomManagePage = () => {
           </nav>
 
           <div className="min-w-0 flex-1 overflow-hidden rounded-xl border bg-card shadow-sm">
-            <div className="flex items-center gap-2.5 border-b bg-muted/30 px-3 py-2 sm:px-4">
-              <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-lg', current.tint)}>
+            <div className="flex items-center gap-2 border-b bg-muted/30 px-3 py-1.5">
+              <span className={cn('flex h-6 w-6 shrink-0 items-center justify-center rounded-md', current.tint)}>
                 <current.icon className="h-3.5 w-3.5" />
               </span>
-              <div className="min-w-0">
-                <h2 className="truncate text-sm font-semibold">{current.label}</h2>
-                <p className="truncate text-[11px] text-muted-foreground sm:text-xs">{current.description}</p>
-              </div>
+              <h2 className="truncate text-sm font-semibold">{current.label}</h2>
             </div>
             <div className="p-3 sm:p-4">
               {current.id === 'general' && (

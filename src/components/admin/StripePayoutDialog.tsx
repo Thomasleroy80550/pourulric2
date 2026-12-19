@@ -61,6 +61,7 @@ const StripePayoutDialog: React.FC<StripePayoutDialogProps> = ({
           <DialogTitle>Confirmer le virement Stripe</DialogTitle>
           <DialogDescription>
             Vous êtes sur le point d'initier un virement pour {summary.first_name} {summary.last_name}.
+            {summary.details[0]?.reservationSource === 'cadence' && ` Seul le relevé Cadence de ${summary.details[0].period} est concerné.`}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4 py-4">

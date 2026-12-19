@@ -132,12 +132,19 @@ const AdminTransferSummaryPage: React.FC = () => {
     }
   };
 
-  const handlePayWithStripeClick = (summary: UserTransferSummary) => {
+  const handlePayWithStripeClick = (summary: UserTransferSummary, selected: UserTransferSummary['details'][number]) => {
     if (!summary.stripe_account_id) {
       toast.error("Ce client n'a pas de compte Stripe lié.");
       return;
     }
-    setSummaryForPayout(summary);
+    const details = summary.details.filter(detail =>
+      !detail.transfer_statuses?.stripe && detail.amountsBySource.stripe > 0 &&
+      (selected.reservationSource === 'cadence'
+        ? detail.invoice_id === selected.invoice_id
+        : detail.reservationSource !== 'cadence')
+    );
+    if (!details.length) return;
+    setSummaryForPayout({ ...summary, details });
     setIsPayoutDialogOpen(true);
   };
 
@@ -149,18 +156,9 @@ const AdminTransferSummaryPage: React.FC = () => {
 
     setPayingUserId(summaryForPayout.user_id);
     try {
-      const stripeAmountToPay = summaryForPayout.details
-        .filter(d => !d.transfer_statuses?.stripe)
-        .reduce((acc, d) => acc + (d.amountsBySource['stripe'] || 0), 0);
-
-      if (stripeAmountToPay <= 0) {
-        toast.error("Aucun montant Stripe à virer pour ce client.");
-        setPayingUserId(null);
-        return;
-      }
-
+      const stripeAmountToPay = summaryForPayout.details.reduce((acc, detail) => acc + detail.amountsBySource.stripe, 0);
       const amountInCents = Math.round(stripeAmountToPay * 100);
-      const invoiceIds = summaryForPayout.details.filter(d => !d.transfer_statuses?.stripe).map(d => d.invoice_id);
+      const invoiceIds = summaryForPayout.details.map(detail => detail.invoice_id);
 
       await initiateStripePayout({
         destinationAccountId: summaryForPayout.stripe_account_id,
@@ -556,6 +554,7 @@ const AdminTransferSummaryPage: React.FC = () => {
                                           {index === 0 && (
                                             <TableCell rowSpan={Object.keys(detail.amountsBySource).length} className="font-medium align-top border-b">
                                               {detail.period}
+                                              {detail.reservationSource === 'cadence' && <Badge variant="secondary" className="ml-2">Cadence</Badge>}
                                             </TableCell>
                                           )}
                                           <TableCell>{sourceCapitalized}</TableCell>
@@ -586,7 +585,7 @@ const AdminTransferSummaryPage: React.FC = () => {
                                               {summary.stripe_account_id && (detail.amountsBySource['stripe'] || 0) > 0 && (
                                                 <Button
                                                   size="sm"
-                                                  onClick={() => handlePayWithStripeClick(summary)}
+                                                  onClick={() => handlePayWithStripeClick(summary, detail)}
                                                   disabled={payingUserId === summary.user_id || detail.transfer_statuses?.stripe}
                                                 >
                                                   {payingUserId === summary.user_id ? (

@@ -189,6 +189,7 @@ export interface UserTransferSummary {
     amount: number;
     amountsBySource: { [key: string]: number };
     invoice_id: string;
+    reservationSource?: 'cadence';
     transfer_statuses?: { [key: string]: boolean } | null; // Remplacement de transfer_completed
     krossbooking_property_id?: number | null; // Garder ici pour la granularité si une facture peut avoir une propriété différente du profil
   }[];
@@ -1272,7 +1273,23 @@ export async function getTransferSummaries(): Promise<UserTransferSummary[]> {
   const userSummariesMap = new Map<string, UserTransferSummary>();
 
   invoices.forEach(invoice => {
-    if (invoice.totals?.reservationSource === 'cadence') return;
+    const totals: InvoiceTotals | undefined = invoice.totals;
+    const isCadence = totals?.reservationSource === 'cadence';
+    const sources = totals?.transferDetails?.sources;
+    const legacyAmount = sources?.stripe?.total || totals?.totalMontantVerse || 0;
+    const amountsBySource: Record<string, number> = isCadence
+      ? Object.fromEntries((['stripe', 'airbnb'] as const).flatMap(source => {
+          const group = sources?.[source];
+          return group && Number.isFinite(group.total) && group.total > 0 &&
+            Array.isArray(group.reservations) && group.reservations.length > 0
+            ? [[source, group.total] as const]
+            : [];
+        }))
+      : sources
+        ? Object.fromEntries(Object.entries(sources).map(([source, group]) => [source, group.total]))
+        : { total: legacyAmount };
+    if (isCadence && Object.keys(amountsBySource).length === 0) return;
+
     const userId = invoice.user_id;
     const profile = Array.isArray(invoice.profiles) ? invoice.profiles[0] : invoice.profiles;
     const firstName = profile?.first_name || 'N/A';
@@ -1296,20 +1313,17 @@ export async function getTransferSummaries(): Promise<UserTransferSummary[]> {
     }
 
     const summary = userSummariesMap.get(userId)!;
-    const amount = invoice.totals?.transferDetails?.sources?.stripe?.total || invoice.totals?.totalMontantVerse || 0; // Prioritize stripe total if available, otherwise totalMontantVerse
-
     summary.details.push({
       period: invoice.period,
-      amount: amount,
-      amountsBySource: invoice.totals?.transferDetails?.sources ? 
-                       Object.fromEntries(Object.entries(invoice.totals.transferDetails.sources).map(([key, value]: [string, any]) => [key, value.total])) : 
-                       { 'total': amount }, // Fallback if sources are not detailed
+      amount: isCadence ? Object.values(amountsBySource).reduce((sum, value) => sum + value, 0) : legacyAmount,
+      amountsBySource,
       invoice_id: invoice.id,
+      ...(isCadence ? { reservationSource: 'cadence' } : {}),
       transfer_statuses: invoice.transfer_statuses,
       krossbooking_property_id: invoice.krossbooking_property_id, // Keep invoice's property ID for detail if it exists
     });
 
-    const pendingAmount = Object.entries(summary.details[summary.details.length - 1].amountsBySource)
+    const pendingAmount = Object.entries(amountsBySource)
       .reduce((acc, [source, sourceAmount]) => {
         if (!invoice.transfer_statuses?.[source]) {
           return acc + sourceAmount;
@@ -1484,6 +1498,10 @@ export async function initiateStripePayout(payoutDetails: {
 
   if (error) {
     console.error("Error initiating Stripe payout:", error);
+    if (error.context instanceof Response && error.context.status === 409) {
+      const conflict: { error: string } = await error.context.json();
+      throw new Error(conflict.error);
+    }
     throw new Error(`Erreur lors de l'initiation du virement Stripe : ${error.message}`);
   }
 

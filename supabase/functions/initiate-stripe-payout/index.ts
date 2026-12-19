@@ -64,14 +64,43 @@ serve(async (req) => {
     } = await req.json();
 
     if (
-      !destination_account_id ||
-      !Number.isInteger(amount) ||
+      typeof destination_account_id !== 'string' || !/^acct_[a-zA-Z0-9]+$/.test(destination_account_id) ||
+      !Number.isSafeInteger(amount) ||
       amount <= 0 ||
       !currency ||
       !Array.isArray(invoice_ids) ||
       invoice_ids.length === 0
     ) {
       throw new Error('Missing or invalid parameters: destination_account_id, amount, currency, invoice_ids.');
+    }
+
+    const { data: requestedInvoices, error: lookupError } = await userSupabaseClient
+      .from('invoices')
+      .select('id, user_id, totals, transfer_statuses')
+      .in('id', invoice_ids);
+    if (lookupError || !requestedInvoices?.length) {
+      throw new Error('Impossible de vérifier les relevés avant le virement.');
+    }
+
+    const cadenceInvoice = requestedInvoices.find(invoice => invoice.totals?.reservationSource === 'cadence');
+    if (cadenceInvoice) {
+      const stripe = cadenceInvoice.totals.transferDetails?.sources?.stripe;
+      const conflict = (error: string) => new Response(JSON.stringify({ error }), {
+        status: 409, headers: { 'Content-Type': 'application/json', ...corsHeaders },
+      });
+      if (invoice_ids.length !== 1 || cadenceInvoice.transfer_statuses?.stripe || currency !== 'eur' ||
+          !Number.isFinite(stripe?.total) || stripe.total <= 0 || Math.round(stripe.total * 100) !== amount ||
+          !Array.isArray(stripe.reservations) || stripe.reservations.length === 0) {
+        return conflict('Ce virement Cadence n’est plus en attente ou son montant a changé. Actualisez la synthèse.');
+      }
+      const { data: recipient, error: recipientError } = await userSupabaseClient
+        .from('profiles')
+        .select('stripe_account_id')
+        .eq('id', cadenceInvoice.user_id)
+        .single();
+      if (recipientError || recipient?.stripe_account_id !== destination_account_id) {
+        return conflict('Le compte Stripe ne correspond pas au propriétaire du relevé Cadence.');
+      }
     }
 
     const accountResponse = await fetch(`https://api.stripe.com/v1/accounts/${destination_account_id}`, {

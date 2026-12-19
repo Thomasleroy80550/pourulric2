@@ -73,6 +73,7 @@ export default function ChannelClimatePanel({ assignmentId }: { assignmentId: st
         <CardDescription className="max-w-2xl text-sm leading-relaxed text-emerald-50">Le voyageur choisit de contribuer et paie séparément. Vous ne financez pas la contribution et sa destination ne peut pas être modifiée.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 p-4 sm:p-5">
+        <p className="border-l-2 border-emerald-500 pl-3 text-sm leading-relaxed"><strong>Un badge sur votre annonce.</strong> Lorsque la contribution est disponible pour votre logement, un badge indique aux voyageurs, sur le site de réservation, qu’ils peuvent y participer.</p>
         {climate.isPending && <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Chargement du réglage Cadence…</p>}
         {climate.isError && (
           <Alert variant="destructive" role="alert">

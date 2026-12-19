@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Building2, Info, KeyRound, Lamp, BookText, Car, Shield, Sofa, BookOpen, Leaf } from 'lucide-react';
+import { ArrowLeft, Building2, Info, KeyRound, Lamp, BookText, Car, Shield, Sofa, BookOpen, Leaf, Images } from 'lucide-react';
 import MainLayout from '@/components/MainLayout';
 import { useSession } from '@/components/SessionContextProvider';
 import SuspendedAccountMessage from '@/components/SuspendedAccountMessage';
@@ -24,7 +24,7 @@ import { getMyChannelProperties, type ChannelProperty } from '@/lib/owner-channe
 import { channelPropertyEquipments, channelPropertyPhotos, channelPropertyTitle } from '@/lib/channel-property-display';
 import { cn } from '@/lib/utils';
 
-type Section = 'general' | 'climate' | 'access' | 'parking' | 'rules' | 'equipment' | 'furniture' | 'safety' | 'booklet';
+type Section = 'gallery' | 'general' | 'climate' | 'access' | 'parking' | 'rules' | 'equipment' | 'furniture' | 'safety' | 'booklet';
 
 interface SectionDef {
   id: Section;
@@ -39,6 +39,7 @@ const sectionGroups: { title: string; sections: SectionDef[] }[] = [
     title: 'Logement',
     sections: [
       { id: 'general', label: 'Infos Générales', description: 'Nom, capacité et description du logement.', icon: Info, tint: 'bg-sky-100 text-sky-700' },
+      { id: 'gallery', label: 'Galerie', description: 'Photos du logement.', icon: Images, tint: 'bg-teal-100 text-teal-700' },
       { id: 'equipment', label: 'Équipements', description: 'Équipements mis à disposition des voyageurs.', icon: Sofa, tint: 'bg-violet-100 text-violet-700' },
       { id: 'furniture', label: 'Inventaire Mobilier', description: 'Liste du mobilier et de son état.', icon: Lamp, tint: 'bg-amber-100 text-amber-700' },
       { id: 'rules', label: 'Règlement', description: 'Règles de vie et consignes du séjour.', icon: BookText, tint: 'bg-rose-100 text-rose-700' },
@@ -82,7 +83,7 @@ const RoomManagePage = () => {
   const { data: rooms, isLoading, error } = useQuery({ queryKey: ['userRooms'], queryFn: getUserRooms });
   const room = rooms?.find(item => item.id === roomId);
 
-  const { data: channelProperties = [] } = useQuery({
+  const { data: channelProperties = [], isLoading: photosLoading, isError: photosError, refetch: reloadPhotos } = useQuery({
     queryKey: ['myChannelProperties', profile?.id],
     queryFn: getAllMyChannelProperties,
     enabled: Boolean(profile?.id && profile.role === 'user'),
@@ -135,7 +136,8 @@ const RoomManagePage = () => {
     );
   }
 
-  const photo = channelProperty ? channelPropertyPhotos(channelProperty)[0] : undefined;
+  const photos = channelProperty ? channelPropertyPhotos(channelProperty) : [];
+  const photo = photos[0];
   const displayName = channelProperty ? channelPropertyTitle(channelProperty) : room.room_name;
 
   const navButton = (section: SectionDef) => {
@@ -219,6 +221,16 @@ const RoomManagePage = () => {
                 </div>
               )}
               {current.id === 'climate' && climateAssignmentId && <ChannelClimatePanel key={climateAssignmentId} assignmentId={climateAssignmentId} />}
+              {current.id === 'gallery' && (photosLoading ? <p role="status" className="text-sm text-muted-foreground">Chargement des photos…</p> : photosError ? <div role="alert" className="space-y-2"><p>Impossible de charger les photos Cadence.</p><Button variant="outline" onClick={() => void reloadPhotos()}>Réessayer</Button></div> : photos.length ? (
+                <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
+                  {photos.map((image, index) => (
+                    <figure key={image.url} className="min-w-0 overflow-hidden rounded-lg border bg-card">
+                      <img src={image.url} alt={image.caption || (displayName + ' — photo ' + (index + 1))} loading="lazy" className="aspect-[3/2] w-full object-cover" />
+                      <figcaption className="truncate px-3 py-2 text-xs text-muted-foreground">{image.caption || ('Photo ' + (index + 1))}</figcaption>
+                    </figure>
+                  ))}
+                </div>
+              ) : <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">Aucune photo disponible pour ce logement.</p>)}
               {current.id === 'access' && <RoomAccessInfoForm room={room} />}
               {current.id === 'parking' && <RoomParkingForm room={room} />}
               {current.id === 'rules' && <RoomHouseRulesForm room={room} />}

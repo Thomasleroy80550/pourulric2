@@ -147,14 +147,14 @@ const RoomManagePage = () => {
         aria-current={active ? 'page' : undefined}
         onClick={() => setActiveSection(section.id)}
         className={cn(
-          'flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-all lg:w-full',
+          'flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[13px] font-medium transition-all lg:w-full',
           active
             ? 'bg-primary/10 text-primary shadow-sm ring-1 ring-primary/20'
             : 'text-muted-foreground hover:bg-muted hover:text-foreground'
         )}
       >
-        <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', section.tint)}>
-          <section.icon className="h-4 w-4" />
+        <span className={cn('flex h-6 w-6 shrink-0 items-center justify-center rounded-md', section.tint)}>
+          <section.icon className="h-3.5 w-3.5" />
         </span>
         <span className="whitespace-nowrap lg:whitespace-normal">{section.label}</span>
       </button>
@@ -163,25 +163,25 @@ const RoomManagePage = () => {
 
   return (
     <MainLayout>
-      <div className="space-y-5">
-        <Link to="/my-rooms" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-primary">
-          <ArrowLeft className="h-4 w-4" /> Mes logements
+      <div className="mx-auto max-w-5xl space-y-3">
+        <Link to="/my-rooms" className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-primary">
+          <ArrowLeft className="h-3.5 w-3.5" /> Mes logements
         </Link>
 
-        <header className="flex items-center gap-4 rounded-2xl border bg-gradient-to-r from-primary/5 via-card to-card p-4 shadow-sm sm:p-5">
+        <header className="flex items-center gap-3 rounded-xl border bg-gradient-to-r from-primary/5 via-card to-card p-3 shadow-sm">
           {photo ? (
-            <img src={photo.url} alt={photo.caption || displayName} className="h-20 w-28 shrink-0 rounded-xl border object-cover shadow-sm sm:h-24 sm:w-36" />
+            <img src={photo.url} alt={photo.caption || displayName} className="h-12 w-16 shrink-0 rounded-lg border object-cover shadow-sm sm:h-14 sm:w-20" />
           ) : (
-            <div className="flex h-20 w-28 shrink-0 items-center justify-center rounded-xl border bg-primary/5 sm:h-24 sm:w-36">
-              <Building2 className="h-8 w-8 text-primary/40" />
+            <div className="flex h-12 w-16 shrink-0 items-center justify-center rounded-lg border bg-primary/5 sm:h-14 sm:w-20">
+              <Building2 className="h-5 w-5 text-primary/40" />
             </div>
           )}
           <div className="min-w-0">
-            <h1 className="truncate text-xl font-bold tracking-tight sm:text-2xl">{displayName}</h1>
-            <div className="mt-1.5 flex flex-wrap items-center gap-2">
-              <span className="truncate text-sm text-muted-foreground">{room.room_name}</span>
+            <h1 className="truncate text-base font-bold tracking-tight sm:text-lg">{displayName}</h1>
+            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+              <span className="truncate text-xs text-muted-foreground">{room.room_name}</span>
               {channelProperty && (
-                <Badge className="h-5 bg-emerald-100 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100">
+                <Badge className="h-4 bg-emerald-100 px-1.5 text-[10px] font-medium text-emerald-700 hover:bg-emerald-100">
                   <span className="mr-1 h-1.5 w-1.5 rounded-full bg-emerald-500" />
                   Connecté à Cadence
                 </Badge>
@@ -190,29 +190,29 @@ const RoomManagePage = () => {
           </div>
         </header>
 
-        <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[260px_1fr] lg:items-start">
+        <div className="flex flex-col gap-3 lg:grid lg:grid-cols-[220px_1fr] lg:items-start">
           <nav className="lg:sticky lg:top-4" aria-label="Réglages du logement">
-            <div className="flex gap-2 overflow-x-auto rounded-2xl border bg-card p-2 shadow-sm lg:block lg:space-y-4 lg:overflow-visible lg:p-3">
+            <div className="flex gap-1.5 overflow-x-auto rounded-xl border bg-card p-1.5 shadow-sm lg:block lg:space-y-3 lg:overflow-visible lg:p-2">
               {visibleGroups.map(group => (
-                <div key={group.title} className="flex gap-2 lg:block">
-                  <p className="hidden px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground lg:block">{group.title}</p>
-                  <div className="flex gap-2 lg:space-y-1 lg:block">{group.sections.map(navButton)}</div>
+                <div key={group.title} className="flex gap-1.5 lg:block">
+                  <p className="hidden px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground lg:block">{group.title}</p>
+                  <div className="flex gap-1.5 lg:block lg:space-y-0.5">{group.sections.map(navButton)}</div>
                 </div>
               ))}
             </div>
           </nav>
 
-          <div className="min-w-0 flex-1 overflow-hidden rounded-2xl border bg-card shadow-sm">
-            <div className="flex items-center gap-3 border-b bg-muted/30 px-4 py-3 sm:px-6">
-              <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl', current.tint)}>
-                <current.icon className="h-4 w-4" />
+          <div className="min-w-0 flex-1 overflow-hidden rounded-xl border bg-card shadow-sm">
+            <div className="flex items-center gap-2.5 border-b bg-muted/30 px-3 py-2 sm:px-4">
+              <span className={cn('flex h-7 w-7 shrink-0 items-center justify-center rounded-lg', current.tint)}>
+                <current.icon className="h-3.5 w-3.5" />
               </span>
               <div className="min-w-0">
-                <h2 className="truncate text-base font-semibold">{current.label}</h2>
-                <p className="truncate text-xs text-muted-foreground sm:text-sm">{current.description}</p>
+                <h2 className="truncate text-sm font-semibold">{current.label}</h2>
+                <p className="truncate text-[11px] text-muted-foreground sm:text-xs">{current.description}</p>
               </div>
             </div>
-            <div className="p-4 sm:p-6">
+            <div className="p-3 sm:p-4">
               {current.id === 'general' && (
                 <div className="space-y-6">
                   <ChannelPropertySummary property={channelProperty} allowPhotoReorder={profile?.role === 'admin' && Boolean(channelProperty)} />

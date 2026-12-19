@@ -53,7 +53,7 @@ export function RoomGeneralInfoForm({ room }: RoomGeneralInfoFormProps) {
 
   return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit((v) => mutation.mutate(v))} className="space-y-6">
+      <form onSubmit={form.handleSubmit((v) => mutation.mutate(v))} className="grid items-end gap-x-5 gap-y-3 md:grid-cols-2">
         <FormField
           control={form.control}
           name="property_type"
@@ -81,12 +81,26 @@ export function RoomGeneralInfoForm({ room }: RoomGeneralInfoFormProps) {
         />
         <FormField
           control={form.control}
+          name="has_house_manual"
+          render={({ field }) => (
+            <FormItem className="flex min-h-10 flex-row items-center justify-between gap-3 space-y-0 rounded-md border bg-muted/20 px-3 py-2">
+              <div className="space-y-0.5">
+                <FormLabel>Manuel de la maison disponible ?</FormLabel>
+              </div>
+              <FormControl>
+                <Switch checked={field.value} onCheckedChange={field.onChange} />
+              </FormControl>
+            </FormItem>
+          )}
+        />
+        <FormField
+          control={form.control}
           name="arrival_instructions"
           render={({ field }) => (
             <FormItem>
               <FormLabel>Instructions d'arrivée</FormLabel>
               <FormControl>
-                <Textarea placeholder="Détaillez la procédure d'arrivée pour les voyageurs..." {...field} rows={5} />
+                <Textarea placeholder="Détaillez la procédure d'arrivée pour les voyageurs..." {...field} rows={2} className="min-h-16 resize-y" />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -99,7 +113,7 @@ export function RoomGeneralInfoForm({ room }: RoomGeneralInfoFormProps) {
             <FormItem>
               <FormLabel>Instructions de départ</FormLabel>
               <FormControl>
-                <Textarea placeholder="Que doivent faire les locataires avant de partir ?" {...field} rows={5} />
+                <Textarea placeholder="Que doivent faire les locataires avant de partir ?" {...field} rows={2} className="min-h-16 resize-y" />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -112,7 +126,7 @@ export function RoomGeneralInfoForm({ room }: RoomGeneralInfoFormProps) {
             <FormItem>
               <FormLabel>Particularités du logement</FormLabel>
               <FormControl>
-                <Textarea placeholder="Bruit, voisinage, sol glissant, etc." {...field} rows={3} />
+                <Textarea placeholder="Bruit, voisinage, sol glissant, etc." {...field} rows={2} className="min-h-16 resize-y" />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -125,27 +139,13 @@ export function RoomGeneralInfoForm({ room }: RoomGeneralInfoFormProps) {
             <FormItem>
               <FormLabel>Derniers travaux ou équipements récents</FormLabel>
               <FormControl>
-                <Textarea placeholder="Travaux réalisés, nouveaux équipements installés..." {...field} rows={3} />
+                <Textarea placeholder="Travaux réalisés, nouveaux équipements installés..." {...field} rows={2} className="min-h-16 resize-y" />
               </FormControl>
               <FormMessage />
             </FormItem>
           )}
         />
-        <FormField
-          control={form.control}
-          name="has_house_manual"
-          render={({ field }) => (
-            <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
-              <div className="space-y-0.5">
-                <FormLabel>Manuel de la maison disponible ?</FormLabel>
-              </div>
-              <FormControl>
-                <Switch checked={field.value} onCheckedChange={field.onChange} />
-              </FormControl>
-            </FormItem>
-          )}
-        />
-        <Button type="submit" disabled={mutation.isPending}>
+        <Button type="submit" className="justify-self-end md:col-span-2" disabled={mutation.isPending}>
           {mutation.isPending ? 'Sauvegarde...' : 'Sauvegarder'}
         </Button>
       </form>

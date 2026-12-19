@@ -163,7 +163,7 @@ const RoomManagePage = () => {
 
   return (
     <MainLayout>
-      <div className="mx-auto max-w-5xl space-y-2">
+      <div className="w-full min-w-0 space-y-3">
         <header className="flex items-center gap-3 rounded-xl border bg-gradient-to-r from-primary/5 via-card to-card p-2 shadow-sm sm:px-3">
           <Button asChild variant="ghost" size="icon" className="h-8 w-8 shrink-0" aria-label="Retour à mes logements">
             <Link to="/my-rooms"><ArrowLeft className="h-4 w-4" /></Link>
@@ -183,11 +183,11 @@ const RoomManagePage = () => {
                 Connecté à Cadence
               </Badge>
             )}
-            <span className="hidden truncate text-xs text-muted-foreground sm:inline">{room.room_name}</span>
+            {displayName !== room.room_name && <span className="hidden truncate text-xs text-muted-foreground sm:inline">{room.room_name}</span>}
           </div>
         </header>
 
-        <div className="flex flex-col gap-2 lg:grid lg:grid-cols-[220px_1fr] lg:items-start">
+        <div className="flex flex-col gap-2 lg:grid lg:grid-cols-[210px_minmax(0,1fr)] lg:items-start">
           <nav className="lg:sticky lg:top-4" aria-label="Réglages du logement">
             <div className="flex gap-1.5 overflow-x-auto rounded-xl border bg-card p-1.5 shadow-sm lg:block lg:space-y-2 lg:overflow-visible">
               {visibleGroups.map(group => (
@@ -208,9 +208,14 @@ const RoomManagePage = () => {
             </div>
             <div className="p-3 sm:p-4">
               {current.id === 'general' && (
-                <div className="space-y-6">
-                  <ChannelPropertySummary property={channelProperty} allowPhotoReorder={profile?.role === 'admin' && Boolean(channelProperty)} />
-                  <RoomGeneralInfoForm room={room} />
+                <div className="space-y-3">
+                  <RoomGeneralInfoForm key={room.id} room={room} />
+                  {channelProperty && (
+                    <details className="rounded-lg border bg-muted/20">
+                      <summary className="cursor-pointer rounded-lg px-4 py-2.5 text-sm font-medium text-primary focus-visible:outline-primary">Photos et fiche Cadence</summary>
+                      <ChannelPropertySummary property={channelProperty} allowPhotoReorder={profile?.role === 'admin'} />
+                    </details>
+                  )}
                 </div>
               )}
               {current.id === 'climate' && climateAssignmentId && <ChannelClimatePanel key={climateAssignmentId} assignmentId={climateAssignmentId} />}

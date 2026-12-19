@@ -65,6 +65,20 @@ export interface ChannelPricingReplaceResult {
   periods: ChannelPricingPeriod[];
   pushed_to_nextpax: boolean;
 }
+export interface ChannelClimateSetting {
+  enabled: boolean;
+  mode: "fixed" | "percent";
+  value: number;
+}
+export interface ChannelClimate {
+  property_id: string;
+  agency_id: string;
+  environment: string;
+  can_edit: boolean;
+  direct_site_listed: boolean;
+  program_enabled: boolean;
+  setting: ChannelClimateSetting & { updated_at?: string };
+}
 export interface ChannelBlock {
   id: string;
   check_in: string;
@@ -172,6 +186,12 @@ export const getChannelPricing = (assignmentId: string) =>
 
 export const replaceChannelPricing = (assignmentId: string, periods: ChannelPricingPeriodInput[]) =>
   request<ChannelPricingReplaceResult>({ action: "pricing_replace", assignment_id: assignmentId, periods });
+
+export const getChannelClimate = (assignmentId: string) =>
+  request<ChannelClimate>({ action: "climate_read", assignment_id: assignmentId });
+
+export const saveChannelClimate = (assignmentId: string, setting: ChannelClimateSetting) =>
+  request<ChannelClimate>({ action: "climate_write", assignment_id: assignmentId, ...setting });
 
 export const getChannelBlocks = (assignmentId: string) =>
   request<ChannelBlocksPage>({ action: "blocks", assignment_id: assignmentId });

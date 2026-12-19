@@ -5,6 +5,7 @@ import { handleReservations, ReservationRequestError } from "./reservations.ts";
 import { ChannelFeatureError, handleChannelFeatures } from "./features.ts";
 import { storeBeyondLinked } from "./beyond.ts";
 import { sendSeasonToCadence } from "./season.ts";
+import { ClimateRequestError, handleClimate } from "./climate.ts";
 
 const endpoint = "https://kbdjwnfpgwzbxskiaddg.supabase.co/functions/v1/owner-site-properties";
 const corsHeaders = {
@@ -64,6 +65,9 @@ serve(async (req) => {
     const adminActions = ["catalog", "property_detail", "assignments", "assign", "unassign", "link_room", "onboarding_context", "assign_batch", "season_send", "reservation_sample", "reservation_statement"];
     if (adminActions.includes(body.action) && !isAdmin) return json({ error: "Accès réservé aux administrateurs." }, 403);
 
+    if (body.action === "climate_read" || body.action === "climate_write") {
+      return json(await handleClimate(db, body, auth.user.id, profile.role, upstream));
+    }
     if (body.action === "season_send") return json(await sendSeasonToCadence(db, body, auth.user.id, isAdmin));
     if (["reservation_sources", "reservation_my_sources", "reservation_cache", "reservation_sync_start", "reservation_sync_page", "reservation_sample", "reservation_statement"].includes(body.action)) {
       return json(await handleReservations(db, body, auth.user.id, isAdmin, upstream));
@@ -174,7 +178,7 @@ serve(async (req) => {
     }
     return json({ error: "Action inconnue." }, 400);
   } catch (error) {
-    if (error instanceof RequestError || error instanceof ReservationRequestError || error instanceof ChannelFeatureError) return json({ error: error.message }, error.status);
+    if (error instanceof RequestError || error instanceof ReservationRequestError || error instanceof ChannelFeatureError || error instanceof ClimateRequestError) return json({ error: error.message }, error.status);
     console.error("[owner-channel-proxy] request failed", { message: error instanceof Error ? error.message : "Unknown error" });
     return json({ error: "Impossible de traiter la demande du channel." }, 500);
   }

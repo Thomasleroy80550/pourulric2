@@ -5,8 +5,11 @@ import MainLayout from '@/components/MainLayout';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { RoomManagementDialog } from '@/components/RoomManagementDialog';
+import ChannelClimatePanel from '@/components/channel/ChannelClimatePanel';
 import { Badge } from '@/components/ui/badge';
-import { Building, Loader2, Star, MessageSquareQuote } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Building, Leaf, Loader2, Star, MessageSquareQuote } from 'lucide-react';
 import { useSession } from '@/components/SessionContextProvider';
 import SuspendedAccountMessage from '@/components/SuspendedAccountMessage';
 import {
@@ -58,6 +61,7 @@ const MyRoomsPage = () => {
     () => new Map(channelProperties.filter(property => property.user_room_id).map(property => [property.user_room_id as string, property])),
     [channelProperties]
   );
+  const cadenceOnly = channelProperties.filter(property => !property.user_room_id && property.assignment_id);
 
   if (profile?.is_payment_suspended) {
     return (
@@ -154,7 +158,32 @@ const MyRoomsPage = () => {
           </div>
         )}
 
-        {rooms && rooms.length === 0 && !showInitialLoading && (
+        {cadenceOnly.length > 0 && (
+          <section className="space-y-3" aria-labelledby="cadence-only-rooms">
+            <h2 id="cadence-only-rooms" className="text-xl font-semibold">Autres logements Cadence attribués</h2>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {cadenceOnly.map(property => property.assignment_id && (
+                <Card key={property.assignment_id}>
+                  <CardHeader><CardTitle className="text-base">{channelPropertyTitle(property)}</CardTitle></CardHeader>
+                  <CardFooter>
+                    <Dialog>
+                      <DialogTrigger asChild><Button variant="outline"><Leaf className="mr-2 h-4 w-4" /> Contribution climat</Button></DialogTrigger>
+                      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-xl">
+                        <DialogHeader>
+                          <DialogTitle>{channelPropertyTitle(property)}</DialogTitle>
+                          <DialogDescription>Réglage du logement attribué dans Cadence.</DialogDescription>
+                        </DialogHeader>
+                        <ChannelClimatePanel assignmentId={property.assignment_id} />
+                      </DialogContent>
+                    </Dialog>
+                  </CardFooter>
+                </Card>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {rooms && rooms.length === 0 && cadenceOnly.length === 0 && !showInitialLoading && !channelFetching && (
           <div className="rounded-lg border-2 border-dashed py-12 text-center">
             <h3 className="text-xl font-semibold">Aucun logement trouvé</h3>
             <p className="mt-2 text-muted-foreground">Aucun logement ne vous a encore été assigné par un administrateur.</p>

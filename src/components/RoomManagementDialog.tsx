@@ -10,18 +10,20 @@ import { RoomHouseRulesForm } from './RoomHouseRulesForm';
 import { RoomParkingForm } from './RoomParkingForm';
 import { RoomEquipmentForm } from './RoomEquipmentForm';
 import { RoomSafetyForm } from './RoomSafetyForm';
-import { Info, KeyRound, Lamp, BookText, Car, Shield, Sofa, BookOpen } from 'lucide-react';
+import { Info, KeyRound, Lamp, BookText, Car, Shield, Sofa, BookOpen, Leaf } from 'lucide-react';
 import { useSession } from './SessionContextProvider';
 import DigitalBookletManager from './DigitalBookletManager';
 import ChannelPropertySummary from './ChannelPropertySummary';
+import ChannelClimatePanel from './channel/ChannelClimatePanel';
 import type { ChannelProperty } from '@/lib/owner-channel-api';
 import { channelPropertyEquipments } from '@/lib/channel-property-display';
 import { Badge } from '@/components/ui/badge';
 
-type Section = 'general' | 'access' | 'parking' | 'rules' | 'equipment' | 'furniture' | 'safety' | 'booklet';
+type Section = 'general' | 'climate' | 'access' | 'parking' | 'rules' | 'equipment' | 'furniture' | 'safety' | 'booklet';
 
 const sections: { id: Section; label: string; icon: React.ElementType }[] = [
   { id: 'general', label: 'Infos Générales', icon: Info },
+  { id: 'climate', label: 'Contribution climat', icon: Leaf },
   { id: 'access', label: 'Accès & Wi-Fi', icon: KeyRound },
   { id: 'parking', label: 'Stationnement', icon: Car },
   { id: 'rules', label: 'Règlement', icon: BookText },
@@ -39,6 +41,8 @@ interface RoomManagementDialogProps {
 export function RoomManagementDialog({ room, channelProperty }: RoomManagementDialogProps) {
   const [activeSection, setActiveSection] = useState<Section>('general');
   const { profile } = useSession();
+  const climateAssignmentId = profile?.role === 'user' ? channelProperty?.assignment_id : undefined;
+  const sectionToShow = activeSection === 'climate' && !climateAssignmentId ? 'general' : activeSection;
 
   return (
     <Dialog>
@@ -49,36 +53,38 @@ export function RoomManagementDialog({ room, channelProperty }: RoomManagementDi
         <DialogHeader className="p-6 pb-4 border-b">
           <DialogTitle className="text-2xl">Gérer : {room.room_name}</DialogTitle>
         </DialogHeader>
-        <div className="flex-grow flex overflow-hidden">
-          <nav className="w-1/4 border-r p-4 space-y-2 overflow-y-auto">
+        <div className="flex min-h-0 flex-grow flex-col overflow-hidden sm:flex-row">
+          <nav className="flex gap-2 overflow-x-auto border-b p-2 sm:block sm:w-1/4 sm:space-y-2 sm:overflow-y-auto sm:border-b-0 sm:border-r sm:p-4" aria-label="Réglages du logement">
             {sections.map((section) => {
-              if (section.id === 'booklet' && !profile?.digital_booklet_enabled) {
+              if ((section.id === 'booklet' && !profile?.digital_booklet_enabled) || (section.id === 'climate' && !climateAssignmentId)) {
                 return null;
               }
               return (
                 <Button
                   key={section.id}
-                  variant={activeSection === section.id ? 'secondary' : 'ghost'}
-                  className="w-full justify-start"
+                  variant={sectionToShow === section.id ? 'secondary' : 'ghost'}
+                  className="shrink-0 justify-start sm:h-auto sm:w-full sm:whitespace-normal sm:text-left"
+                  aria-pressed={sectionToShow === section.id}
                   onClick={() => setActiveSection(section.id)}
                 >
-                  <section.icon className="mr-2 h-4 w-4" />
+                  <section.icon className="mr-2 h-4 w-4 shrink-0" />
                   {section.label}
                 </Button>
               );
             })}
           </nav>
-          <div className="w-3/4 p-6 overflow-y-auto">
-            {activeSection === 'general' && (
+          <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:w-3/4 sm:p-6">
+            {sectionToShow === 'general' && (
               <div className="space-y-6">
                 <ChannelPropertySummary property={channelProperty} allowPhotoReorder={profile?.role === 'admin' && Boolean(channelProperty)} />
                 <RoomGeneralInfoForm room={room} />
               </div>
             )}
-            {activeSection === 'access' && <RoomAccessInfoForm room={room} />}
-            {activeSection === 'parking' && <RoomParkingForm room={room} />}
-            {activeSection === 'rules' && <RoomHouseRulesForm room={room} />}
-            {activeSection === 'equipment' && (
+            {sectionToShow === 'climate' && climateAssignmentId && <ChannelClimatePanel key={climateAssignmentId} assignmentId={climateAssignmentId} />}
+            {sectionToShow === 'access' && <RoomAccessInfoForm room={room} />}
+            {sectionToShow === 'parking' && <RoomParkingForm room={room} />}
+            {sectionToShow === 'rules' && <RoomHouseRulesForm room={room} />}
+            {sectionToShow === 'equipment' && (
               <div className="space-y-6">
                 {channelProperty ? (
                   (() => {
@@ -102,9 +108,9 @@ export function RoomManagementDialog({ room, channelProperty }: RoomManagementDi
                 )}
               </div>
             )}
-            {activeSection === 'furniture' && <RoomFurnitureList userRoomId={room.id} />}
-            {activeSection === 'safety' && <RoomSafetyForm room={room} />}
-            {activeSection === 'booklet' && <DigitalBookletManager />}
+            {sectionToShow === 'furniture' && <RoomFurnitureList userRoomId={room.id} />}
+            {sectionToShow === 'safety' && <RoomSafetyForm room={room} />}
+            {sectionToShow === 'booklet' && <DigitalBookletManager />}
           </div>
         </div>
       </DialogContent>

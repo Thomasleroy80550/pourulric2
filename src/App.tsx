@@ -46,6 +46,7 @@ import TechnicalReportDetailPage from "./pages/TechnicalReportDetailPage";
 import ReservationReportDetailPage from "./pages/ReservationReportDetailPage";
 import TouristTaxPage from "./pages/TouristTaxPage";
 import MyRoomsPage from "./pages/MyRoomsPage";
+import RoomManagePage from "./pages/RoomManagePage";
 import HousekeepingReportsPage from "./pages/HousekeepingReportsPage";
 import HousekeepingTasksPage from "./pages/HousekeepingTasksPage";
 import { SessionContextProvider } from "./components/SessionContextProvider";
@@ -393,6 +394,7 @@ function App() {
                       <Route path="/modules" element={<ModulesPage />} />
                       <Route path="/roadmap" element={<RoadmapPage />} />
                       <Route path="/my-rooms" element={<MyRoomsPage />} />
+                      <Route path="/my-rooms/:roomId" element={<RoomManagePage />} />
                       <Route path="/faq" element={<FaqPage />} />
                       <Route path="/mini-site" element={<MiniSitePage />} />
                       <Route path="/comp-set" element={<CompSetPage />} />

@@ -1,15 +1,15 @@
 import { useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { getUserRooms } from '@/lib/user-room-api';
 import MainLayout from '@/components/MainLayout';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
-import { RoomManagementDialog } from '@/components/RoomManagementDialog';
 import ChannelClimatePanel from '@/components/channel/ChannelClimatePanel';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { Building, Leaf, Loader2, Star, MessageSquareQuote } from 'lucide-react';
+import { Building, Leaf, Loader2, Settings2, Star, MessageSquareQuote } from 'lucide-react';
 import { useSession } from '@/components/SessionContextProvider';
 import SuspendedAccountMessage from '@/components/SuspendedAccountMessage';
 import {
@@ -150,7 +150,9 @@ const MyRoomsPage = () => {
                     )}
                   </CardContent>
                   <CardFooter className="gap-2">
-                    <RoomManagementDialog room={room} channelProperty={channelProperty} />
+                    <Button asChild>
+                      <Link to={`/my-rooms/${room.id}`}><Settings2 className="mr-2 h-4 w-4" /> Gérer le logement</Link>
+                    </Button>
                   </CardFooter>
                 </Card>
               );

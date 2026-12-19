@@ -1,23 +1,28 @@
 import { useState } from 'react';
-import { UserRoom } from '@/lib/user-room-api';
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { cn } from '@/lib/utils';
-import { RoomGeneralInfoForm } from './RoomGeneralInfoForm';
-import { RoomAccessInfoForm } from './RoomAccessInfoForm';
-import { RoomFurnitureList } from './RoomFurnitureList';
-import { RoomHouseRulesForm } from './RoomHouseRulesForm';
-import { RoomParkingForm } from './RoomParkingForm';
-import { RoomEquipmentForm } from './RoomEquipmentForm';
-import { RoomSafetyForm } from './RoomSafetyForm';
-import { Info, KeyRound, Lamp, BookText, Car, Shield, Sofa, BookOpen, Leaf, Building2 } from 'lucide-react';
-import { useSession } from './SessionContextProvider';
-import DigitalBookletManager from './DigitalBookletManager';
-import ChannelPropertySummary from './ChannelPropertySummary';
-import ChannelClimatePanel from './channel/ChannelClimatePanel';
-import type { ChannelProperty } from '@/lib/owner-channel-api';
-import { channelPropertyEquipments, channelPropertyPhotos, channelPropertyTitle } from '@/lib/channel-property-display';
+import { Link, useParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { ArrowLeft, Building2, Info, KeyRound, Lamp, BookText, Car, Shield, Sofa, BookOpen, Leaf } from 'lucide-react';
+import MainLayout from '@/components/MainLayout';
+import { useSession } from '@/components/SessionContextProvider';
+import SuspendedAccountMessage from '@/components/SuspendedAccountMessage';
+import ChannelPropertySummary from '@/components/ChannelPropertySummary';
+import ChannelClimatePanel from '@/components/channel/ChannelClimatePanel';
+import DigitalBookletManager from '@/components/DigitalBookletManager';
+import { RoomGeneralInfoForm } from '@/components/RoomGeneralInfoForm';
+import { RoomAccessInfoForm } from '@/components/RoomAccessInfoForm';
+import { RoomFurnitureList } from '@/components/RoomFurnitureList';
+import { RoomHouseRulesForm } from '@/components/RoomHouseRulesForm';
+import { RoomParkingForm } from '@/components/RoomParkingForm';
+import { RoomEquipmentForm } from '@/components/RoomEquipmentForm';
+import { RoomSafetyForm } from '@/components/RoomSafetyForm';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { getUserRooms } from '@/lib/user-room-api';
+import { getMyChannelProperties, type ChannelProperty } from '@/lib/owner-channel-api';
+import { channelPropertyEquipments, channelPropertyPhotos, channelPropertyTitle } from '@/lib/channel-property-display';
+import { cn } from '@/lib/utils';
 
 type Section = 'general' | 'climate' | 'access' | 'parking' | 'rules' | 'equipment' | 'furniture' | 'safety' | 'booklet';
 
@@ -33,51 +38,106 @@ const sections: { id: Section; label: string; description: string; icon: React.E
   { id: 'booklet', label: 'Livret d\'Accueil', description: 'Livret numérique envoyé aux voyageurs.', icon: BookOpen },
 ];
 
-interface RoomManagementDialogProps {
-  room: UserRoom;
-  channelProperty?: ChannelProperty;
+async function getAllMyChannelProperties(): Promise<ChannelProperty[]> {
+  const properties: ChannelProperty[] = [];
+  let cursor: string | null = null;
+  do {
+    const page = await getMyChannelProperties(cursor);
+    properties.push(...page.properties);
+    cursor = page.next_cursor;
+  } while (cursor);
+  return properties;
 }
 
-export function RoomManagementDialog({ room, channelProperty }: RoomManagementDialogProps) {
-  const [activeSection, setActiveSection] = useState<Section>('general');
+const RoomManagePage = () => {
+  const { roomId } = useParams<{ roomId: string }>();
   const { profile } = useSession();
+  const [activeSection, setActiveSection] = useState<Section>('general');
+
+  const { data: rooms, isLoading, error } = useQuery({ queryKey: ['userRooms'], queryFn: getUserRooms });
+  const room = rooms?.find(item => item.id === roomId);
+
+  const { data: channelProperties = [] } = useQuery({
+    queryKey: ['myChannelProperties', profile?.id],
+    queryFn: getAllMyChannelProperties,
+    enabled: Boolean(profile?.id && profile.role === 'user'),
+    staleTime: 60 * 1000,
+    retry: false,
+  });
+  const channelProperty = room ? channelProperties.find(property => property.user_room_id === room.id) : undefined;
   const climateAssignmentId = profile?.role === 'user' ? channelProperty?.assignment_id : undefined;
+
   const visibleSections = sections.filter(section =>
     !(section.id === 'booklet' && !profile?.digital_booklet_enabled) &&
     !(section.id === 'climate' && !climateAssignmentId)
   );
   const current = visibleSections.find(section => section.id === activeSection) ?? visibleSections[0];
+
+  if (profile?.is_payment_suspended) {
+    return (
+      <MainLayout>
+        <SuspendedAccountMessage />
+      </MainLayout>
+    );
+  }
+
+  if (isLoading) {
+    return (
+      <MainLayout>
+        <div className="space-y-6">
+          <Skeleton className="h-8 w-48" />
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-[480px] w-full" />
+        </div>
+      </MainLayout>
+    );
+  }
+
+  if (error || !room) {
+    return (
+      <MainLayout>
+        <div className="mx-auto max-w-3xl space-y-4 py-8">
+          <Alert variant="destructive">
+            <AlertTitle>Logement introuvable</AlertTitle>
+            <AlertDescription>{error?.message || 'Ce logement n’est pas disponible pour votre compte.'}</AlertDescription>
+          </Alert>
+          <Button asChild variant="outline"><Link to="/my-rooms">Retour à mes logements</Link></Button>
+        </div>
+      </MainLayout>
+    );
+  }
+
   const photo = channelProperty ? channelPropertyPhotos(channelProperty)[0] : undefined;
   const displayName = channelProperty ? channelPropertyTitle(channelProperty) : room.room_name;
 
   return (
-    <Dialog>
-      <DialogTrigger asChild>
-        <Button>Gérer le logement</Button>
-      </DialogTrigger>
-      <DialogContent className="max-w-7xl h-[85dvh] flex flex-col gap-0 overflow-hidden p-0">
-        <DialogHeader className="shrink-0 border-b bg-muted/40 p-4 pr-12 sm:px-6">
-          <div className="flex items-center gap-4">
+    <MainLayout>
+      <div className="space-y-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-4">
+            <Button asChild variant="ghost" size="icon" className="mt-1 shrink-0" aria-label="Retour à mes logements">
+              <Link to="/my-rooms"><ArrowLeft className="h-5 w-5" /></Link>
+            </Button>
             {photo ? (
-              <img src={photo.url} alt={photo.caption || displayName} className="h-14 w-20 shrink-0 rounded-lg border object-cover sm:h-16 sm:w-24" />
+              <img src={photo.url} alt={photo.caption || displayName} className="h-16 w-24 shrink-0 rounded-lg border object-cover sm:h-20 sm:w-32" />
             ) : (
-              <div className="flex h-14 w-20 shrink-0 items-center justify-center rounded-lg border bg-background sm:h-16 sm:w-24">
-                <Building2 className="h-6 w-6 text-muted-foreground" />
+              <div className="flex h-16 w-24 shrink-0 items-center justify-center rounded-lg border bg-muted/40 sm:h-20 sm:w-32">
+                <Building2 className="h-7 w-7 text-muted-foreground" />
               </div>
             )}
             <div className="min-w-0">
-              <DialogTitle className="truncate text-xl sm:text-2xl">{displayName}</DialogTitle>
-              <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground sm:text-sm">
+              <h1 className="truncate text-2xl font-bold tracking-tight sm:text-3xl">{displayName}</h1>
+              <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
                 <span className="truncate">{room.room_name}</span>
                 {channelProperty && <Badge variant="secondary" className="h-5 text-[11px]">Données Cadence</Badge>}
               </p>
             </div>
           </div>
-        </DialogHeader>
+        </div>
 
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden sm:flex-row">
-          <nav className="shrink-0 border-b bg-muted/20 p-2 sm:w-60 sm:overflow-y-auto sm:border-b-0 sm:border-r sm:p-3" aria-label="Réglages du logement">
-            <div className="flex gap-1.5 overflow-x-auto pb-1 sm:block sm:space-y-1 sm:overflow-visible sm:pb-0">
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+          <nav className="shrink-0 lg:sticky lg:top-4 lg:w-64" aria-label="Réglages du logement">
+            <div className="flex gap-1.5 overflow-x-auto rounded-xl border bg-card p-2 lg:block lg:space-y-1 lg:overflow-visible">
               {visibleSections.map((section) => {
                 const active = current.id === section.id;
                 return (
@@ -87,21 +147,21 @@ export function RoomManagementDialog({ room, channelProperty }: RoomManagementDi
                     aria-current={active ? 'page' : undefined}
                     onClick={() => setActiveSection(section.id)}
                     className={cn(
-                      'flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors sm:w-full',
+                      'flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors lg:w-full',
                       active
                         ? 'bg-primary text-primary-foreground shadow-sm'
                         : 'text-muted-foreground hover:bg-muted hover:text-foreground'
                     )}
                   >
                     <section.icon className={cn('h-4 w-4 shrink-0', !active && 'text-muted-foreground')} />
-                    <span className="whitespace-nowrap sm:whitespace-normal">{section.label}</span>
+                    <span className="whitespace-nowrap lg:whitespace-normal">{section.label}</span>
                   </button>
                 );
               })}
             </div>
           </nav>
 
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          <div className="min-w-0 flex-1 rounded-xl border bg-card">
             <div className="border-b px-4 py-3 sm:px-6">
               <h2 className="flex items-center gap-2 text-base font-semibold">
                 <current.icon className="h-4 w-4 text-primary" />
@@ -150,7 +210,9 @@ export function RoomManagementDialog({ room, channelProperty }: RoomManagementDi
             </div>
           </div>
         </div>
-      </DialogContent>
-    </Dialog>
+      </div>
+    </MainLayout>
   );
-}
+};
+
+export default RoomManagePage;

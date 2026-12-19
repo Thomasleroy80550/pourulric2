@@ -100,7 +100,7 @@ export function RoomGeneralInfoForm({ room }: RoomGeneralInfoFormProps) {
             <FormItem>
               <FormLabel>Instructions d'arrivée</FormLabel>
               <FormControl>
-                <Textarea placeholder="Détaillez la procédure d'arrivée pour les voyageurs..." {...field} rows={2} className="min-h-16 resize-y" />
+                <Textarea placeholder="Ex. : récupérer les clés à l’accueil, puis entrer par la cour." {...field} rows={2} className="min-h-16 resize-y" />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -113,7 +113,7 @@ export function RoomGeneralInfoForm({ room }: RoomGeneralInfoFormProps) {
             <FormItem>
               <FormLabel>Instructions de départ</FormLabel>
               <FormControl>
-                <Textarea placeholder="Que doivent faire les locataires avant de partir ?" {...field} rows={2} className="min-h-16 resize-y" />
+                <Textarea placeholder="Ex. : fermer les fenêtres et déposer les clés à l’accueil." {...field} rows={2} className="min-h-16 resize-y" />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -126,7 +126,7 @@ export function RoomGeneralInfoForm({ room }: RoomGeneralInfoFormProps) {
             <FormItem>
               <FormLabel>Particularités du logement</FormLabel>
               <FormControl>
-                <Textarea placeholder="Bruit, voisinage, sol glissant, etc." {...field} rows={2} className="min-h-16 resize-y" />
+                <Textarea placeholder="Ex. : escalier raide ou chambre donnant sur une rue passante." {...field} rows={2} className="min-h-16 resize-y" />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -139,15 +139,18 @@ export function RoomGeneralInfoForm({ room }: RoomGeneralInfoFormProps) {
             <FormItem>
               <FormLabel>Derniers travaux ou équipements récents</FormLabel>
               <FormControl>
-                <Textarea placeholder="Travaux réalisés, nouveaux équipements installés..." {...field} rows={2} className="min-h-16 resize-y" />
+                <Textarea placeholder="Ex. : chauffe-eau remplacé en mars 2026." {...field} rows={2} className="min-h-16 resize-y" />
               </FormControl>
               <FormMessage />
             </FormItem>
           )}
         />
-        <Button type="submit" className="justify-self-end md:col-span-2" disabled={mutation.isPending}>
-          {mutation.isPending ? 'Sauvegarde...' : 'Sauvegarder'}
-        </Button>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-2 md:col-span-2">
+          <p className="text-xs text-muted-foreground">Cliquez sur « Enregistrer » pour conserver vos modifications.</p>
+          <Button type="submit" disabled={mutation.isPending}>
+          {mutation.isPending ? 'Enregistrement…' : 'Enregistrer'}
+          </Button>
+        </div>
       </form>
     </Form>
   );

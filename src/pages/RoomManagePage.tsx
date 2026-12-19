@@ -38,7 +38,7 @@ const sectionGroups: { title: string; sections: SectionDef[] }[] = [
   {
     title: 'Logement',
     sections: [
-      { id: 'general', label: 'Infos Générales', description: 'Nom, capacité et description du logement.', icon: Info, tint: 'bg-sky-100 text-sky-700' },
+      { id: 'general', label: 'Infos Générales', description: 'Choisissez le type de logement, indiquez si un manuel est disponible et précisez les consignes du séjour.', icon: Info, tint: 'bg-sky-100 text-sky-700' },
       { id: 'gallery', label: 'Galerie', description: 'Photos du logement.', icon: Images, tint: 'bg-teal-100 text-teal-700' },
       { id: 'equipment', label: 'Équipements', description: 'Équipements mis à disposition des voyageurs.', icon: Sofa, tint: 'bg-violet-100 text-violet-700' },
       { id: 'furniture', label: 'Inventaire Mobilier', description: 'Liste du mobilier et de son état.', icon: Lamp, tint: 'bg-amber-100 text-amber-700' },
@@ -202,11 +202,12 @@ const RoomManagePage = () => {
           </nav>
 
           <div className="min-w-0 flex-1 overflow-hidden rounded-xl border bg-card shadow-sm">
-            <div className="flex items-center gap-2 border-b bg-muted/30 px-3 py-1.5">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 border-b bg-muted/30 px-3 py-2">
               <span className={cn('flex h-6 w-6 shrink-0 items-center justify-center rounded-md', current.tint)}>
                 <current.icon className="h-3.5 w-3.5" />
               </span>
-              <h2 className="truncate text-sm font-semibold">{current.label}</h2>
+              <h2 className="text-sm font-semibold">{current.label}</h2>
+              <p className="basis-full text-xs leading-relaxed text-muted-foreground sm:basis-auto sm:flex-1">{current.description}</p>
             </div>
             <div className="p-3 sm:p-4">
               {current.id === 'general' && (

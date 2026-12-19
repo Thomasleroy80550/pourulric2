@@ -65,12 +65,14 @@ export default function ChannelClimatePanel({ assignmentId }: { assignmentId: st
   };
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-lg"><Leaf className="h-5 w-5" aria-hidden="true" /> Contribution climat</CardTitle>
-        <CardDescription>Le voyageur choisit de participer ou non et paie séparément. Vous ne financez pas cette contribution et ne pouvez pas modifier la destination des fonds.</CardDescription>
+    <Card className="overflow-hidden rounded-2xl border-emerald-900/15 shadow-sm">
+      <CardHeader className="relative isolate overflow-hidden bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-700 px-5 py-4 sm:px-6">
+        <Leaf aria-hidden="true" strokeWidth={0.8} className="pointer-events-none absolute -right-3 -top-9 -z-10 h-48 w-48 -rotate-12 text-emerald-200/10" />
+        <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[.18em] text-emerald-200"><Leaf className="h-4 w-4" aria-hidden="true" /> Séjour · Participation facultative</div>
+        <CardTitle className="text-2xl font-semibold tracking-tight text-white">Contribution climat</CardTitle>
+        <CardDescription className="max-w-2xl text-sm leading-relaxed text-emerald-50">Le voyageur choisit de contribuer et paie séparément. Vous ne financez pas la contribution et sa destination ne peut pas être modifiée.</CardDescription>
       </CardHeader>
-      <CardContent className="space-y-4">
+      <CardContent className="space-y-3 p-4 sm:p-5">
         {climate.isPending && <p role="status" className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" /> Chargement du réglage Cadence…</p>}
         {climate.isError && (
           <Alert variant="destructive" role="alert">
@@ -83,9 +85,9 @@ export default function ChannelClimatePanel({ assignmentId }: { assignmentId: st
         )}
         {data && form && mode && (
           <>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2 border-b pb-3">
               <Badge variant="secondary">{data.setting.enabled ? "Choix enregistré : proposer" : "Choix enregistré : ne pas proposer"}</Badge>
-              <Badge variant="outline">{data.program_enabled ? "Programme activé dans Cadence" : "Collecte en pause dans Cadence"}</Badge>
+              <Badge variant="outline" className={data.program_enabled ? "border-emerald-300 bg-emerald-50 text-emerald-900" : "border-amber-300 bg-amber-50 text-amber-900"}>{data.program_enabled ? "Programme activé dans Cadence" : "Collecte en pause dans Cadence"}</Badge>
               <Badge variant="outline">{data.direct_site_listed ? "Logement publié" : "Logement non publié"}</Badge>
             </div>
             {!data.can_edit && (
@@ -101,9 +103,9 @@ export default function ChannelClimatePanel({ assignmentId }: { assignmentId: st
               event.preventDefault();
               if (canSave && value !== null) save.mutate({ enabled: form.enabled, mode: form.mode, value });
             }}>
-              <div className="flex items-center gap-3">
-                <Switch id={`${id}-enabled`} checked={form.enabled} disabled={!data.can_edit || save.isPending || (!data.direct_site_listed && !form.enabled)} onCheckedChange={enabled => update({ enabled })} />
-                <Label htmlFor={`${id}-enabled`}>Proposer une contribution climat</Label>
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-emerald-600/20 bg-emerald-500/5 px-4 py-3">
+                <Label htmlFor={`${id}-enabled`} className="cursor-pointer font-semibold">Proposer une contribution climat</Label>
+                <Switch className="data-[state=checked]:bg-emerald-700" id={`${id}-enabled`} checked={form.enabled} disabled={!data.can_edit || save.isPending || (!data.direct_site_listed && !form.enabled)} onCheckedChange={enabled => update({ enabled })} />
               </div>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
@@ -122,11 +124,11 @@ export default function ChannelClimatePanel({ assignmentId }: { assignmentId: st
                   <p id={`${id}-range`} className={`text-xs ${draft && !valid ? "text-destructive" : "text-muted-foreground"}`}>{mode.range} {draft && !valid && "Utilisez au plus deux décimales."}</p>
                 </div>
               </div>
-              <p className="text-xs text-muted-foreground">L’activation du réglage ne garantit pas l’affichage de l’option : le site doit être autorisé dans Stripe. Cadence arrondit au centime, plafonne la contribution à 50 € et au total du séjour, et n’affiche pas d’option en dessous de 1 €.</p>
+              <details className="rounded-lg bg-muted/50 px-3 py-2"><summary className="cursor-pointer text-xs font-medium">Conditions d’affichage et de calcul</summary><p className="mt-2 text-xs leading-relaxed text-muted-foreground">L’activation du réglage ne garantit pas l’affichage de l’option : le site doit être autorisé dans Stripe. Cadence arrondit au centime, plafonne la contribution à 50 € et au total du séjour, et n’affiche pas d’option en dessous de 1 €.</p></details>
               {save.isError && <p role="alert" className="text-sm text-destructive">{save.error.message}</p>}
               {save.isSuccess && <p role="status" className="text-sm">Réglage enregistré dans Cadence.</p>}
               {data.can_edit && (
-                <Button type="submit" disabled={!canSave}>
+                <Button type="submit" className="w-full rounded-lg bg-emerald-800 text-white hover:bg-emerald-900 sm:w-auto" disabled={!canSave}>
                   {save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />}
                   {save.isPending ? "Enregistrement…" : "Enregistrer le réglage"}
                 </Button>

@@ -90,7 +90,7 @@ export async function handleClimate(
   if (error) throw error;
   if (!assignment) throw new ClimateRequestError(403, "Ce logement n’est pas attribué à votre profil.");
 
-  const key = Deno.env.get("OWNER_PLATFORM_API_KEY")?.trim();
+  const key = Deno.env.get("OWNER_SITE_PROPERTIES_API_KEY")?.trim();
   if (!key) throw new ClimateRequestError(503, "La connexion climat à Cadence n’est pas encore configurée. Contactez votre gestionnaire.");
   const scope = verifyClimateCatalog(assignment, await catalogForProperty({ property_id: assignment.property_id }));
   const current = readClimateResponse(await callClimate(scope, key), scope);

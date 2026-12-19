@@ -26,17 +26,42 @@ import { cn } from '@/lib/utils';
 
 type Section = 'general' | 'climate' | 'access' | 'parking' | 'rules' | 'equipment' | 'furniture' | 'safety' | 'booklet';
 
-const sections: { id: Section; label: string; description: string; icon: React.ElementType }[] = [
-  { id: 'general', label: 'Infos Générales', description: 'Nom, capacité et description du logement.', icon: Info },
-  { id: 'climate', label: 'Contribution climat', description: 'Proposer une contribution climat aux voyageurs.', icon: Leaf },
-  { id: 'access', label: 'Accès & Wi-Fi', description: 'Codes, clés et connexion internet.', icon: KeyRound },
-  { id: 'parking', label: 'Stationnement', description: 'Emplacement et modalités de stationnement.', icon: Car },
-  { id: 'rules', label: 'Règlement', description: 'Règles de vie et consignes du séjour.', icon: BookText },
-  { id: 'equipment', label: 'Équipements', description: 'Équipements mis à disposition des voyageurs.', icon: Sofa },
-  { id: 'furniture', label: 'Inventaire Mobilier', description: 'Liste du mobilier et de son état.', icon: Lamp },
-  { id: 'safety', label: 'Sécurité & Logistique', description: 'Consignes de sécurité et informations logistiques.', icon: Shield },
-  { id: 'booklet', label: 'Livret d\'Accueil', description: 'Livret numérique envoyé aux voyageurs.', icon: BookOpen },
+interface SectionDef {
+  id: Section;
+  label: string;
+  description: string;
+  icon: React.ElementType;
+  tint: string;
+}
+
+const sectionGroups: { title: string; sections: SectionDef[] }[] = [
+  {
+    title: 'Logement',
+    sections: [
+      { id: 'general', label: 'Infos Générales', description: 'Nom, capacité et description du logement.', icon: Info, tint: 'bg-sky-100 text-sky-700' },
+      { id: 'equipment', label: 'Équipements', description: 'Équipements mis à disposition des voyageurs.', icon: Sofa, tint: 'bg-violet-100 text-violet-700' },
+      { id: 'furniture', label: 'Inventaire Mobilier', description: 'Liste du mobilier et de son état.', icon: Lamp, tint: 'bg-amber-100 text-amber-700' },
+      { id: 'rules', label: 'Règlement', description: 'Règles de vie et consignes du séjour.', icon: BookText, tint: 'bg-rose-100 text-rose-700' },
+    ],
+  },
+  {
+    title: 'Voyageurs',
+    sections: [
+      { id: 'access', label: 'Accès & Wi-Fi', description: 'Codes, clés et connexion internet.', icon: KeyRound, tint: 'bg-cyan-100 text-cyan-700' },
+      { id: 'parking', label: 'Stationnement', description: 'Emplacement et modalités de stationnement.', icon: Car, tint: 'bg-indigo-100 text-indigo-700' },
+      { id: 'safety', label: 'Sécurité & Logistique', description: 'Consignes de sécurité et informations logistiques.', icon: Shield, tint: 'bg-orange-100 text-orange-700' },
+      { id: 'booklet', label: 'Livret d\'Accueil', description: 'Livret numérique envoyé aux voyageurs.', icon: BookOpen, tint: 'bg-fuchsia-100 text-fuchsia-700' },
+    ],
+  },
+  {
+    title: 'Cadence',
+    sections: [
+      { id: 'climate', label: 'Contribution climat', description: 'Proposer une contribution climat aux voyageurs.', icon: Leaf, tint: 'bg-emerald-100 text-emerald-700' },
+    ],
+  },
 ];
+
+const allSections = sectionGroups.flatMap(group => group.sections);
 
 async function getAllMyChannelProperties(): Promise<ChannelProperty[]> {
   const properties: ChannelProperty[] = [];
@@ -67,10 +92,13 @@ const RoomManagePage = () => {
   const channelProperty = room ? channelProperties.find(property => property.user_room_id === room.id) : undefined;
   const climateAssignmentId = profile?.role === 'user' ? channelProperty?.assignment_id : undefined;
 
-  const visibleSections = sections.filter(section =>
+  const isVisible = (section: SectionDef) =>
     !(section.id === 'booklet' && !profile?.digital_booklet_enabled) &&
-    !(section.id === 'climate' && !climateAssignmentId)
-  );
+    !(section.id === 'climate' && !climateAssignmentId);
+  const visibleGroups = sectionGroups
+    .map(group => ({ ...group, sections: group.sections.filter(isVisible) }))
+    .filter(group => group.sections.length > 0);
+  const visibleSections = visibleGroups.flatMap(group => group.sections);
   const current = visibleSections.find(section => section.id === activeSection) ?? visibleSections[0];
 
   if (profile?.is_payment_suspended) {
@@ -110,64 +138,79 @@ const RoomManagePage = () => {
   const photo = channelProperty ? channelPropertyPhotos(channelProperty)[0] : undefined;
   const displayName = channelProperty ? channelPropertyTitle(channelProperty) : room.room_name;
 
+  const navButton = (section: SectionDef) => {
+    const active = current.id === section.id;
+    return (
+      <button
+        key={section.id}
+        type="button"
+        aria-current={active ? 'page' : undefined}
+        onClick={() => setActiveSection(section.id)}
+        className={cn(
+          'flex shrink-0 items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition-all lg:w-full',
+          active
+            ? 'bg-primary/10 text-primary shadow-sm ring-1 ring-primary/20'
+            : 'text-muted-foreground hover:bg-muted hover:text-foreground'
+        )}
+      >
+        <span className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', section.tint)}>
+          <section.icon className="h-4 w-4" />
+        </span>
+        <span className="whitespace-nowrap lg:whitespace-normal">{section.label}</span>
+      </button>
+    );
+  };
+
   return (
     <MainLayout>
-      <div className="space-y-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex items-start gap-4">
-            <Button asChild variant="ghost" size="icon" className="mt-1 shrink-0" aria-label="Retour à mes logements">
-              <Link to="/my-rooms"><ArrowLeft className="h-5 w-5" /></Link>
-            </Button>
-            {photo ? (
-              <img src={photo.url} alt={photo.caption || displayName} className="h-16 w-24 shrink-0 rounded-lg border object-cover sm:h-20 sm:w-32" />
-            ) : (
-              <div className="flex h-16 w-24 shrink-0 items-center justify-center rounded-lg border bg-muted/40 sm:h-20 sm:w-32">
-                <Building2 className="h-7 w-7 text-muted-foreground" />
-              </div>
-            )}
-            <div className="min-w-0">
-              <h1 className="truncate text-2xl font-bold tracking-tight sm:text-3xl">{displayName}</h1>
-              <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-                <span className="truncate">{room.room_name}</span>
-                {channelProperty && <Badge variant="secondary" className="h-5 text-[11px]">Données Cadence</Badge>}
-              </p>
+      <div className="space-y-5">
+        <Link to="/my-rooms" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-primary">
+          <ArrowLeft className="h-4 w-4" /> Mes logements
+        </Link>
+
+        <header className="flex items-center gap-4 rounded-2xl border bg-gradient-to-r from-primary/5 via-card to-card p-4 shadow-sm sm:p-5">
+          {photo ? (
+            <img src={photo.url} alt={photo.caption || displayName} className="h-20 w-28 shrink-0 rounded-xl border object-cover shadow-sm sm:h-24 sm:w-36" />
+          ) : (
+            <div className="flex h-20 w-28 shrink-0 items-center justify-center rounded-xl border bg-primary/5 sm:h-24 sm:w-36">
+              <Building2 className="h-8 w-8 text-primary/40" />
+            </div>
+          )}
+          <div className="min-w-0">
+            <h1 className="truncate text-xl font-bold tracking-tight sm:text-2xl">{displayName}</h1>
+            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+              <span className="truncate text-sm text-muted-foreground">{room.room_name}</span>
+              {channelProperty && (
+                <Badge className="h-5 bg-emerald-100 text-[11px] font-medium text-emerald-700 hover:bg-emerald-100">
+                  <span className="mr-1 h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                  Connecté à Cadence
+                </Badge>
+              )}
             </div>
           </div>
-        </div>
+        </header>
 
-        <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-          <nav className="shrink-0 lg:sticky lg:top-4 lg:w-64" aria-label="Réglages du logement">
-            <div className="flex gap-1.5 overflow-x-auto rounded-xl border bg-card p-2 lg:block lg:space-y-1 lg:overflow-visible">
-              {visibleSections.map((section) => {
-                const active = current.id === section.id;
-                return (
-                  <button
-                    key={section.id}
-                    type="button"
-                    aria-current={active ? 'page' : undefined}
-                    onClick={() => setActiveSection(section.id)}
-                    className={cn(
-                      'flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium transition-colors lg:w-full',
-                      active
-                        ? 'bg-primary text-primary-foreground shadow-sm'
-                        : 'text-muted-foreground hover:bg-muted hover:text-foreground'
-                    )}
-                  >
-                    <section.icon className={cn('h-4 w-4 shrink-0', !active && 'text-muted-foreground')} />
-                    <span className="whitespace-nowrap lg:whitespace-normal">{section.label}</span>
-                  </button>
-                );
-              })}
+        <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[260px_1fr] lg:items-start">
+          <nav className="lg:sticky lg:top-4" aria-label="Réglages du logement">
+            <div className="flex gap-2 overflow-x-auto rounded-2xl border bg-card p-2 shadow-sm lg:block lg:space-y-4 lg:overflow-visible lg:p-3">
+              {visibleGroups.map(group => (
+                <div key={group.title} className="flex gap-2 lg:block">
+                  <p className="hidden px-3 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground lg:block">{group.title}</p>
+                  <div className="flex gap-2 lg:space-y-1 lg:block">{group.sections.map(navButton)}</div>
+                </div>
+              ))}
             </div>
           </nav>
 
-          <div className="min-w-0 flex-1 rounded-xl border bg-card">
-            <div className="border-b px-4 py-3 sm:px-6">
-              <h2 className="flex items-center gap-2 text-base font-semibold">
-                <current.icon className="h-4 w-4 text-primary" />
-                {current.label}
-              </h2>
-              <p className="mt-0.5 text-sm text-muted-foreground">{current.description}</p>
+          <div className="min-w-0 flex-1 overflow-hidden rounded-2xl border bg-card shadow-sm">
+            <div className="flex items-center gap-3 border-b bg-muted/30 px-4 py-3 sm:px-6">
+              <span className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl', current.tint)}>
+                <current.icon className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="truncate text-base font-semibold">{current.label}</h2>
+                <p className="truncate text-xs text-muted-foreground sm:text-sm">{current.description}</p>
+              </div>
             </div>
             <div className="p-4 sm:p-6">
               {current.id === 'general' && (
@@ -186,8 +229,8 @@ const RoomManagePage = () => {
                     (() => {
                       const equipments = channelPropertyEquipments(channelProperty);
                       return (
-                        <section className="rounded-xl border bg-muted/20 p-4">
-                          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Équipements Cadence</p>
+                        <section className="rounded-xl border bg-violet-50/60 p-4">
+                          <p className="text-xs font-medium uppercase tracking-wide text-violet-700">Équipements Cadence</p>
                           {equipments.length > 0 ? (
                             <div className="mt-3 flex flex-wrap gap-2">
                               {equipments.map(equipment => <Badge key={equipment} variant="secondary">{equipment}</Badge>)}

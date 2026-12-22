@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { handleHolidayNewsletter } from "./holiday.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -45,6 +46,10 @@ serve(async (req) => {
     const body = await req.json().catch(() => null);
     const action = (body?.action as string) ?? "enqueue";
 
+    if (action === "holiday-preview" || action === "holiday-enqueue") {
+      return await handleHolidayNewsletter(supabaseAdmin, user.id, body, corsHeaders);
+    }
+
     // --- Annulation d'une campagne en cours ---
     if (action === "cancel") {
       const campaignId = body?.campaignId as string | undefined;
@@ -83,9 +88,12 @@ serve(async (req) => {
     if (campaignId) {
       const { data: existing } = await supabaseAdmin
         .from("newsletter_campaigns")
-        .select("id")
+        .select("id,content_hash")
         .eq("id", campaignId)
         .single();
+      if (existing?.content_hash.startsWith("holiday-greetings:")) {
+        return new Response(JSON.stringify({ error: "Utilisez l’envoi des vœux depuis la gestion des clients." }), { status: 400, headers: corsHeaders });
+      }
       if (!existing) campaignId = undefined;
     }
     if (!campaignId) {

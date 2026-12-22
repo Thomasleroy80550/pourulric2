@@ -476,19 +476,23 @@ const AdminNewsletterPage: React.FC = () => {
                         )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      <Button size="sm" variant="secondary" onClick={() => handleLoadCampaign(c)}>
-                        Charger
-                      </Button>
-                      <Button size="sm" variant="outline" onClick={() => handleDuplicateCampaign(c)}>
-                        <Copy className="h-4 w-4 mr-1" /> Dupliquer
-                      </Button>
-                      {c.status !== "sending" && (
-                        <Button size="sm" onClick={() => handleContinueSending(c)} disabled={submitting}>
-                          <Send className="h-4 w-4 mr-1" /> Continuer l'envoi
+                    {c.content_hash.startsWith('holiday-greetings:') ? (
+                      <span className="text-sm text-muted-foreground">Envoi depuis la gestion des clients</span>
+                    ) : (
+                      <div className="flex items-center gap-2 shrink-0">
+                        <Button size="sm" variant="secondary" onClick={() => handleLoadCampaign(c)}>
+                          Charger
                         </Button>
-                      )}
-                    </div>
+                        <Button size="sm" variant="outline" onClick={() => handleDuplicateCampaign(c)}>
+                          <Copy className="h-4 w-4 mr-1" /> Dupliquer
+                        </Button>
+                        {c.status !== "sending" && (
+                          <Button size="sm" onClick={() => handleContinueSending(c)} disabled={submitting}>
+                            <Send className="h-4 w-4 mr-1" /> Continuer l'envoi
+                          </Button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

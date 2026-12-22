@@ -44,6 +44,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import OnboardingMiniProgress from '@/components/OnboardingMiniProgress';
 import { sendEmail, createNotification } from '@/lib/notifications-api';
 import HolidayGreetingsModal from '@/components/HolidayGreetingsModal';
+import HolidayEmailDialog, { type HolidayEmailTarget } from '@/components/admin/HolidayEmailDialog';
 import UserAuthHistoryDialog from '@/components/admin/UserAuthHistoryDialog';
 import PaymentGradeBadge from '@/components/admin/PaymentGradeBadge';
 import { fetchClientPaymentScore, getStoredPaymentScores, type StoredPaymentScore } from '@/lib/payment-score-api';
@@ -109,6 +110,7 @@ const AdminUsersPage: React.FC = () => {
   const [editingUser, setEditingUser] = useState<UserProfile | null>(null);
   const [historyUser, setHistoryUser] = useState<UserProfile | null>(null);
   const [greetingsUser, setGreetingsUser] = useState<UserProfile | null>(null);
+  const [holidayEmailTarget, setHolidayEmailTarget] = useState<HolidayEmailTarget | null>(null);
   const [pendingApproval, setPendingApproval] = useState<AccountantRequest | null>(null);
   const [isSwitchingUser, setIsSwitchingUser] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
@@ -828,6 +830,11 @@ const AdminUsersPage: React.FC = () => {
                     <DropdownMenuItem onClick={() => navigate(`/admin/statements?userId=${user.id}`)}><FileText className="mr-2 h-4 w-4" />Voir les relevés</DropdownMenuItem>
                     <DropdownMenuItem onClick={() => setHistoryUser(user)}><History className="mr-2 h-4 w-4" />Historique de connexion</DropdownMenuItem>
                     <DropdownMenuItem onClick={() => setGreetingsUser(user)}><Gift className="mr-2 h-4 w-4" />Voir sa carte de vœux</DropdownMenuItem>
+                    {user.role === 'user' && !user.is_banned && !user.is_contract_terminated && (
+                      <DropdownMenuItem onSelect={() => setHolidayEmailTarget({ id: user.id, name: `${user.first_name ?? ''} ${user.last_name ?? ''}`.trim() || user.email || 'ce client' })}>
+                        <Mail className="mr-2 h-4 w-4" />Envoyer le mail de vœux
+                      </DropdownMenuItem>
+                    )}
                     <DropdownMenuItem onClick={() => handleSwitchUser(user.id)} disabled={isSwitchingUser === user.id}>
                       {isSwitchingUser === user.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <LogIn className="mr-2 h-4 w-4" />}
                       Se connecter en tant que ce client
@@ -903,9 +910,12 @@ const AdminUsersPage: React.FC = () => {
   return (
     <AdminLayout>
       <div className="container mx-auto py-6">
-        <div className="flex justify-between items-center mb-6">
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
           <h1 className="text-3xl font-bold">Gestion des Clients</h1>
-          <div className="flex items-center space-x-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" onClick={() => setHolidayEmailTarget({ id: null })}>
+              <Gift className="mr-2 h-4 w-4" /> Envoyer les vœux aux clients actifs
+            </Button>
             <Button
               variant="outline"
               onClick={handleRecalculatePaymentScores}
@@ -1450,6 +1460,7 @@ const AdminUsersPage: React.FC = () => {
         onOpenChange={setIsStripeDetailsOpen}
         stripeAccountId={selectedStripeAccountId}
       />
+      {holidayEmailTarget && <HolidayEmailDialog target={holidayEmailTarget} onClose={() => setHolidayEmailTarget(null)} />}
       {greetingsUser && (
         <HolidayGreetingsModal
           key={greetingsUser.id}

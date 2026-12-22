@@ -11,16 +11,18 @@ import { getAllHivernageRequests, HivernageRequest } from '@/lib/hivernage-api';
 import { generateHivernageRequestPdf, openHivernageRequestPdfInNewWindow } from '@/lib/pdf-utils';
 import { Snowflake, Printer, FileDown } from 'lucide-react';
 import { toast } from 'sonner';
-import { winterClosureSummary } from '@/lib/winter-season';
+import { WINTER_SEASON, winterClosureSummary } from '@/lib/winter-season';
 import WinterSeasonBanner from '@/components/WinterSeasonBanner';
 import { getAllProfiles } from '@/lib/admin-api';
 
 const AdminHivernageRequestsPage: React.FC = () => {
   const [allRequests, setRequests] = useState<(HivernageRequest & { agency: string })[]>([]);
   const [selectedAgency, setSelectedAgency] = useState('');
-  const agencies = [...new Set(allRequests.map(r => r.agency))].sort((a, b) => a.localeCompare(b, 'fr'));
-  const agency = selectedAgency || agencies[0] || '';
-  const requests = allRequests.filter(r => r.agency === agency);
+  const current = allRequests.filter(r => r.instructions?.season === WINTER_SEASON);
+  const archived = allRequests.filter(r => r.instructions?.season !== WINTER_SEASON);
+  const agencies = [...new Set(current.map(r => r.agency))].sort((a, b) => a.localeCompare(b, 'fr'));
+  const agency = selectedAgency || (agencies.length ? `agency:${agencies[0]}` : 'current');
+  const requests = agency === 'archive' ? archived : current.filter(r => `agency:${r.agency}` === agency);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -77,15 +79,17 @@ const AdminHivernageRequestsPage: React.FC = () => {
                 onClick={handlePrintAll}
                 disabled={loading || requests.length === 0}
               >
-                <Printer className="h-4 w-4 mr-1" /> Imprimer cette agence
+                <Printer className="h-4 w-4 mr-1" /> {agency === 'archive' ? 'Imprimer les archives' : 'Imprimer cette agence'}
               </Button>
             </div>
           </CardHeader>
           <CardContent>
             <Tabs value={agency} onValueChange={setSelectedAgency}>
-              {agencies.length > 0 && <TabsList aria-label="Agences" className="mb-3 h-auto flex-wrap">
-                {agencies.map(name => <TabsTrigger key={name} value={name}>{name}</TabsTrigger>)}
-              </TabsList>}
+              <TabsList aria-label="Agences et archives" className="mb-3 h-auto flex-wrap">
+                {!agencies.length && <TabsTrigger value="current">Hiver {WINTER_SEASON}</TabsTrigger>}
+                {agencies.map(name => <TabsTrigger key={name} value={`agency:${name}`}>{name}</TabsTrigger>)}
+                <TabsTrigger value="archive">Archives ({archived.length})</TabsTrigger>
+              </TabsList>
               <TabsContent value={agency}>
             <Table>
               <TableHeader>

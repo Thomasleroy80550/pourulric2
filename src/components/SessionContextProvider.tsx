@@ -101,9 +101,7 @@ export const SessionContextProvider: React.FC<{ children: React.ReactNode }> = (
           setShowCguvModal(false);
         }
 
-        setShowGreetingsModal(
-          !isAdmin && !greetingsDismissedRef.current
-        );
+        setShowGreetingsModal(!greetingsDismissedRef.current);
       }
     } else {
       // No session, redirect to login if not already there

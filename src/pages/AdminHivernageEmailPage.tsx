@@ -7,7 +7,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { buildNewsletterHtml } from '@/components/EmailNewsletterTheme';
 import { toast } from 'sonner';
-import { getAllProfiles } from '@/lib/admin-api';
+import { WINTER_SEASON } from '@/lib/winter-season';
+import { getAllHivernageRequests } from '@/lib/hivernage-api';
+import { getAllUserRooms, getAllProfiles } from '@/lib/admin-api';
 import { sendEmail } from '@/lib/notifications-api';
 import { Loader2, Mail } from 'lucide-react';
 
@@ -35,27 +37,28 @@ const AdminHivernageEmailPage: React.FC = () => {
     });
   }, [subject, bodyHtml]);
 
-  const sendToAllOwners = async () => {
+  const sendCampaign = async (reminder: boolean) => {
     setSending(true);
-
-    const profiles = await getAllProfiles();
-    const recipients = profiles.filter((p) => !!p.email).map((p) => p.email as string);
-
-    if (recipients.length === 0) {
-      setSending(false);
-      toast.error("Aucun propriétaire avec email trouvé.");
-      return;
-    }
-
-    // Envoi séquentiel simple pour éviter les limites potentielles.
-    let sentCount = 0;
-    for (const email of recipients) {
-      await sendEmail(email, subject, previewHtml);
-      sentCount++;
-    }
-
-    setSending(false);
-    toast.success(`Email envoyé à ${sentCount} destinataire(s).`);
+    try {
+      const profiles = await getAllProfiles();
+      let targets = profiles;
+      if (reminder) {
+        const [rooms, requests] = await Promise.all([getAllUserRooms(), getAllHivernageRequests()]);
+        const completed = new Set(requests.filter(r => r.instructions?.season === WINTER_SEASON).map(r => r.user_room_id));
+        const pending = new Set(rooms.filter(r => !completed.has(r.id)).map(r => r.user_id));
+        targets = profiles.filter(p => pending.has(p.id));
+      }
+      const recipients = [...new Set(targets.map(p => p.email?.trim().toLowerCase()).filter((e): e is string => !!e))];
+      if (!recipients.length) { toast.info('Aucun destinataire à contacter.'); return; }
+      if (!window.confirm(`Confirmer l’envoi à ${recipients.length} destinataire(s) ?`)) return;
+      let failed = 0;
+      for (const email of recipients) {
+        try { await sendEmail(email, subject, previewHtml); } catch { failed++; }
+      }
+      const result = `${recipients.length - failed} email(s) envoyé(s).`;
+      if (failed) toast.error(`${result} ${failed} échec(s).`); else toast.success(result);
+    } catch { toast.error('Impossible de charger les destinataires. Aucun email envoyé.'); }
+    finally { setSending(false); }
   };
 
   return (
@@ -70,7 +73,7 @@ const AdminHivernageEmailPage: React.FC = () => {
           <CardHeader>
             <CardTitle>Contenu de l’email</CardTitle>
             <CardDescription>
-              Modifiez si besoin le sujet et le contenu, puis envoyez à tous les propriétaires.
+              Modifiez si besoin le sujet et le contenu, puis choisissez un envoi général ou une relance. La relance contacte une seule fois chaque propriétaire ayant encore un logement sans formulaire pour la saison 2026–2027.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -89,8 +92,9 @@ const AdminHivernageEmailPage: React.FC = () => {
                 />
               </div>
 
-              <div className="flex justify-end">
-                <Button onClick={sendToAllOwners} disabled={sending}>
+              <div className="flex flex-wrap justify-end gap-2">
+                <Button disabled={sending} onClick={() => sendCampaign(true)}>Relancer les formulaires manquants</Button>
+                <Button variant="outline" onClick={() => sendCampaign(false)} disabled={sending}>
                   {sending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                   Envoyer à tous les propriétaires
                 </Button>

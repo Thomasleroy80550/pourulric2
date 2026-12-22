@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import AdminLayout from '@/components/AdminLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -60,8 +61,11 @@ const AdminHivernageRequestsPage: React.FC = () => {
         <WinterSeasonBanner />
         <Card>
           <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle>Liste des demandes</CardTitle>
+            <div className="flex flex-wrap items-center gap-2">
+              <CardTitle className="mr-auto">Liste des demandes</CardTitle>
+              <Button asChild size="sm">
+                <Link to="/admin/hivernage-email">Relancer les formulaires manquants</Link>
+              </Button>
               <Button
                 variant="secondary"
                 size="sm"

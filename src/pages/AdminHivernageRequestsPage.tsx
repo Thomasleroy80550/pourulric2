@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import AdminLayout from '@/components/AdminLayout';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCaption, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { getAllHivernageRequests, HivernageRequest } from '@/lib/hivernage-api';
 import { generateHivernageRequestPdf, openHivernageRequestPdfInNewWindow } from '@/lib/pdf-utils';
@@ -15,7 +16,11 @@ import WinterSeasonBanner from '@/components/WinterSeasonBanner';
 import { getAllProfiles } from '@/lib/admin-api';
 
 const AdminHivernageRequestsPage: React.FC = () => {
-  const [requests, setRequests] = useState<HivernageRequest[]>([]);
+  const [allRequests, setRequests] = useState<(HivernageRequest & { agency: string })[]>([]);
+  const [selectedAgency, setSelectedAgency] = useState('');
+  const agencies = [...new Set(allRequests.map(r => r.agency))].sort((a, b) => a.localeCompare(b, 'fr'));
+  const agency = selectedAgency || agencies[0] || '';
+  const requests = allRequests.filter(r => r.agency === agency);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -23,9 +28,9 @@ const AdminHivernageRequestsPage: React.FC = () => {
       try {
         const [data, profiles] = await Promise.all([getAllHivernageRequests(), getAllProfiles()]);
         const byClient = new Map(profiles.map(p => [p.id, {
-          first_name: p.first_name ?? null, last_name: p.last_name ?? null, email: p.email ?? null,
+          agency: p.agency?.trim(), first_name: p.first_name ?? null, last_name: p.last_name ?? null, email: p.email ?? null,
         }]));
-        setRequests(data.map(r => ({ ...r, profiles: byClient.get(r.user_id) })));
+        setRequests(data.map(r => ({ ...r, agency: byClient.get(r.user_id)?.agency || 'Sans agence', profiles: byClient.get(r.user_id) })));
       } catch (e: any) {
         toast.error(`Erreur: ${e.message}`);
       } finally {
@@ -72,11 +77,16 @@ const AdminHivernageRequestsPage: React.FC = () => {
                 onClick={handlePrintAll}
                 disabled={loading || requests.length === 0}
               >
-                <Printer className="h-4 w-4 mr-1" /> Tout imprimer
+                <Printer className="h-4 w-4 mr-1" /> Imprimer cette agence
               </Button>
             </div>
           </CardHeader>
           <CardContent>
+            <Tabs value={agency} onValueChange={setSelectedAgency}>
+              {agencies.length > 0 && <TabsList aria-label="Agences" className="mb-3 h-auto flex-wrap">
+                {agencies.map(name => <TabsTrigger key={name} value={name}>{name}</TabsTrigger>)}
+              </TabsList>}
+              <TabsContent value={agency}>
             <Table>
               <TableHeader>
                 <TableRow>
@@ -140,6 +150,8 @@ const AdminHivernageRequestsPage: React.FC = () => {
               </TableBody>
               <TableCaption>Exportez ou imprimez chaque demande individuellement.</TableCaption>
             </Table>
+              </TabsContent>
+            </Tabs>
           </CardContent>
         </Card>
       </div>

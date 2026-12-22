@@ -54,8 +54,8 @@ function formatHomes(homes: string[]) {
 
 function House() {
   return (
-    <svg className="hk-house" viewBox="0 0 800 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-      <path d="M-400 210q240-70 480-20t420-10 700 20v120H-400z" fill="#24405a" />
+    <svg className="hk-house" viewBox="0 0 800 300" aria-hidden="true">
+      <path d="M-2000 210H-400q240-70 480-20t420-10 700 20H2800V320H-2000z" fill="#24405a" />
       <g fill="#152a40">
         <path d="M95 235v-62l38-34 38 34v62zM610 240v-70l45-38 45 38v70z" />
         <path d="M225 245l22-75 22 75zM545 248l24-88 24 88zM735 245l20-66 20 66zM35 245l20-66 20 66z" />
@@ -73,7 +73,7 @@ function House() {
       <path className="hk-window" d="M382 202h36v68h-36z" />
       <path className="hk-door" d="M382 202h36v68h-36z" fill="#1f4a4a" />
       <path className="hk-glow" d="M382 268h36l60 32H322z" fill="#ffd98a" />
-      <path d="M-400 262q300-24 600 2t420-6 580 8v40H-400z" fill="#eef3f6" />
+      <path d="M-2000 262H-400q300-24 600 2t420-6 580 8H2800V320H-2000z" fill="#eef3f6" />
       <path className="hk-glow" d="M384 262h32l44 38H340z" fill="#ffd98a" />
     </svg>
   );

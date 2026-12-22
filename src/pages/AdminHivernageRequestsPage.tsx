@@ -11,6 +11,7 @@ import { Snowflake, Printer, FileDown } from 'lucide-react';
 import { toast } from 'sonner';
 import { winterClosureSummary } from '@/lib/winter-season';
 import WinterSeasonBanner from '@/components/WinterSeasonBanner';
+import { getAllProfiles } from '@/lib/admin-api';
 
 const AdminHivernageRequestsPage: React.FC = () => {
   const [requests, setRequests] = useState<HivernageRequest[]>([]);
@@ -19,8 +20,11 @@ const AdminHivernageRequestsPage: React.FC = () => {
   useEffect(() => {
     (async () => {
       try {
-        const data = await getAllHivernageRequests();
-        setRequests(data);
+        const [data, profiles] = await Promise.all([getAllHivernageRequests(), getAllProfiles()]);
+        const byClient = new Map(profiles.map(p => [p.id, {
+          first_name: p.first_name ?? null, last_name: p.last_name ?? null, email: p.email ?? null,
+        }]));
+        setRequests(data.map(r => ({ ...r, profiles: byClient.get(r.user_id) })));
       } catch (e: any) {
         toast.error(`Erreur: ${e.message}`);
       } finally {
@@ -91,7 +95,7 @@ const AdminHivernageRequestsPage: React.FC = () => {
                   </TableRow>
                 ) : (
                   requests.map((r) => {
-                    const owner = `${r.profiles?.first_name ?? ''} ${r.profiles?.last_name ?? ''}`.trim() || r.profiles?.email || r.user_id;
+                    const owner = `${r.profiles?.first_name ?? ''} ${r.profiles?.last_name ?? ''}`.trim() || r.profiles?.email || 'Nom non renseigné';
                     const room = r.user_rooms?.room_name ?? '—';
                     const i = r.instructions || {};
                     const summary = [

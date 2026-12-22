@@ -5,7 +5,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { Toaster } from '@/components/ui/sonner';
 import { Skeleton } from '@/components/ui/skeleton';
 import CGUVModal from './CGUVModal';
-import HousingRegistrationModal from './HousingRegistrationModal';
+import HolidayGreetingsModal from './HolidayGreetingsModal';
 import OnboardingConfettiDialog from './OnboardingConfettiDialog';
 import AccountSuspendedScreen from './AccountSuspendedScreen';
 import PwaSessionLock from './PwaSessionLock';
@@ -26,9 +26,9 @@ export const SessionContextProvider: React.FC<{ children: React.ReactNode }> = (
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [showCguvModal, setShowCguvModal] = useState(false);
-  const [showHousingModal, setShowHousingModal] = useState(false);
+  const [showGreetingsModal, setShowGreetingsModal] = useState(false);
   const [showOnboardingConfetti, setShowOnboardingConfetti] = useState(false);
-  const housingDismissedRef = useRef(false);
+  const greetingsDismissedRef = useRef(false);
   const hasInitializedRef = useRef(false);
   const navigate = useNavigate();
   const location = useLocation();
@@ -101,9 +101,8 @@ export const SessionContextProvider: React.FC<{ children: React.ReactNode }> = (
           setShowCguvModal(false);
         }
 
-        // --- Note informative : numéro d'enregistrement national (hors admins) ---
-        setShowHousingModal(
-          !isAdmin && !userProfile.housing_registration_number && !housingDismissedRef.current
+        setShowGreetingsModal(
+          !isAdmin && !greetingsDismissedRef.current
         );
       }
     } else {
@@ -111,8 +110,8 @@ export const SessionContextProvider: React.FC<{ children: React.ReactNode }> = (
       setSession(null);
       setProfile(null);
       setShowCguvModal(false);
-      setShowHousingModal(false);
-      housingDismissedRef.current = false;
+      setShowGreetingsModal(false);
+      greetingsDismissedRef.current = false;
       setShowOnboardingConfetti(false);
       // Whitelist des pages publiques (pas de redirection)
       const publicPaths = ['/login', '/v4/login', '/prospect-signup', '/redeem-invite', '/rejoindre-espace', '/sites/', '/smart-pricing', '/logement/', '/signalement/', '/suivi', '/installer', '/keynote'];
@@ -217,7 +216,7 @@ export const SessionContextProvider: React.FC<{ children: React.ReactNode }> = (
       setSession(null);
       setProfile(null);
       setShowCguvModal(false);
-      setShowHousingModal(false);
+      setShowGreetingsModal(false);
       setShowOnboardingConfetti(false);
       navigate('/login');
     } catch (error) {
@@ -226,9 +225,9 @@ export const SessionContextProvider: React.FC<{ children: React.ReactNode }> = (
     }
   };
 
-  const handleDismissHousingModal = () => {
-    housingDismissedRef.current = true;
-    setShowHousingModal(false);
+  const handleDismissGreetingsModal = () => {
+    greetingsDismissedRef.current = true;
+    setShowGreetingsModal(false);
   };
 
   const loadingScreen = loading ? (
@@ -281,10 +280,10 @@ export const SessionContextProvider: React.FC<{ children: React.ReactNode }> = (
           onAccept={handleAcceptCguv}
         />
       )}
-      {showHousingModal && !showCguvModal && (
-        <HousingRegistrationModal
-          isOpen={showHousingModal}
-          onDismiss={handleDismissHousingModal}
+      {showGreetingsModal && !showCguvModal && !showOnboardingConfetti && (
+        <HolidayGreetingsModal
+          isOpen={showGreetingsModal}
+          onDismiss={handleDismissGreetingsModal}
         />
       )}
       {showOnboardingConfetti && (

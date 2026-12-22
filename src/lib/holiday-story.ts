@@ -1,4 +1,5 @@
 import { supabase } from '@/integrations/supabase/client';
+import { findPositiveHolidayExcerpt } from './holiday-positive-excerpt';
 
 export interface HolidayStory {
   homes: string[];
@@ -66,6 +67,7 @@ export interface HolidayQuote {
 }
 
 interface ReviewCandidate extends HolidayQuote {
+  title: string;
   date: string;
   isTopRated: boolean;
 }
@@ -73,7 +75,7 @@ interface ReviewCandidate extends HolidayQuote {
 async function getKrossbookingReviews(ownerId: string): Promise<ReviewCandidate[]> {
   const { data, error } = await supabase
     .from('krossbooking_reviews')
-    .select('review_text,rating,cod_channel,review_date,positive:raw->>positive,negative:raw->>negative')
+    .select('review_title,review_text,rating,cod_channel,review_date,positive:raw->>positive,negative:raw->>negative')
     .eq('user_id', ownerId)
     .in('cod_channel', ['AIRBNB', 'BOOKING', 'HOMEAWAY'])
     .order('review_date', { ascending: false, nullsFirst: false })
@@ -83,6 +85,7 @@ async function getKrossbookingReviews(ownerId: string): Promise<ReviewCandidate[
 
   return (data ?? []).filter((r) => !r.negative?.trim()).map((r) => ({
     text: String(r.review_text || r.positive || ''),
+    title: String(r.review_title ?? ''),
     author: '',
     date: String(r.review_date ?? ''),
     isTopRated: Number(r.rating) === (r.cod_channel === 'AIRBNB' ? 5 : 10),
@@ -99,7 +102,7 @@ async function getCadenceReviews(ownerId: string): Promise<ReviewCandidate[]> {
   const reviews = await Promise.all((assignments ?? []).map(async (assignment) => {
     const { data, error } = await supabase
       .from('channel_review_display')
-      .select('content,reviewer_name,rating,rating_scale,review_date')
+      .select('title,content,reviewer_name,rating,rating_scale,review_date')
       .match({ property_id: assignment.property_id, agency_id: assignment.agency_id, environment: assignment.environment })
       .order('review_date', { ascending: false, nullsFirst: false })
       .order('review_id')
@@ -112,37 +115,32 @@ async function getCadenceReviews(ownerId: string): Promise<ReviewCandidate[]> {
     .filter((r) => !/points\s+n[ée]gatifs\s*:/i.test(r.content ?? ''))
     .map((r) => ({
       text: String(r.content ?? '').replace(/Points positifs : /g, ''),
+      title: String(r.title ?? ''),
       author: String(r.reviewer_name ?? '').trim().split(/\s+/)[0],
       date: String(r.review_date ?? ''),
       isTopRated: Number(r.rating_scale) > 0 && Number(r.rating) === Number(r.rating_scale),
     }));
 }
 
-const RESERVATIONS = /bémol|dommage|cependant|malheureusement|par contre|toutefois|\bmais\b|\bbut\b|however|unfortunately/i;
+async function chooseHolidayQuote(ownerId: string, year: number): Promise<HolidayQuote | null> {
+  const approved = await getApprovedHolidayQuote(ownerId, year).catch(() => null);
+  if (approved) return approved;
 
-/** Le filtre propose des candidats ; il ne remplace pas la validation humaine. */
-export async function getHolidayQuoteSuggestions(ownerId: string, year: number): Promise<HolidayQuote[]> {
   const sources = await Promise.allSettled([getKrossbookingReviews(ownerId), getCadenceReviews(ownerId)]);
-  if (sources.every((source) => source.status === 'rejected')) throw new Error('Avis indisponibles');
-
-  const ranked = sources
+  const best = sources
     .flatMap((source) => source.status === 'fulfilled' ? source.value : [])
-    .map((r) => ({ ...r, text: r.text.replace(/<br\s*\/?>/gi, '\n').trim() }))
-    .filter((r) => r.isTopRated && r.text.length >= 15 && r.text.length <= 400 && !RESERVATIONS.test(r.text))
-    .map((review) => ({ review, rank: (review.date.startsWith(String(year)) ? 2 : 0) + (review.text.length >= 40 && review.text.length <= 260 ? 1 : 0) }))
-    .sort((a, b) => b.rank - a.rank || b.review.date.localeCompare(a.review.date));
+    .filter((review) => review.isTopRated)
+    .flatMap((review) => {
+      const excerpt = findPositiveHolidayExcerpt(review.text || review.title, review.title);
+      return excerpt ? [{ ...review, text: excerpt }] : [];
+    })
+    .sort((a, b) => Number(b.date.startsWith(String(year))) - Number(a.date.startsWith(String(year)))
+      || b.text.length - a.text.length || b.date.localeCompare(a.date))[0];
+  if (!best) return null;
 
-  const seen = new Set<string>();
-  return ranked.filter(({ review }) => {
-    if (seen.has(review.text)) return false;
-    seen.add(review.text);
-    return true;
-  }).slice(0, 5).map(({ review }) => {
-    const { text } = review;
-    const date = new Date(`${review.date.slice(0, 10)}T12:00:00`);
-    const month = Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
-    return { text, author: [review.author || 'Un de vos voyageurs', month].filter(Boolean).join(', ') };
-  });
+  const date = new Date(`${best.date.slice(0, 10)}T12:00:00`);
+  const month = Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
+  return { text: best.text, author: [best.author || 'Un de vos voyageurs', month].filter(Boolean).join(', ') };
 }
 
 async function getApprovedHolidayQuote(ownerId: string, year: number): Promise<HolidayQuote | null> {
@@ -152,16 +150,8 @@ async function getApprovedHolidayQuote(ownerId: string, year: number): Promise<H
   return data ? { text: data.quote_text, author: data.attribution } : null;
 }
 
-export async function setApprovedHolidayQuote(ownerId: string, year: number, quote: HolidayQuote | null): Promise<void> {
-  const table = supabase.from('holiday_greeting_quotes');
-  const { error } = quote ? await table.upsert({
-    owner_id: ownerId, year, quote_text: quote.text, attribution: quote.author,
-  }, { onConflict: 'owner_id,year' }) : await table.delete().eq('owner_id', ownerId).eq('year', year);
-  if (error) throw error;
-}
-
 export async function getHolidayStory(ownerId: string, year: number): Promise<HolidayStory> {
-  const [homes, stays, quote] = await Promise.allSettled([getHomes(ownerId), getStays(ownerId, year), getApprovedHolidayQuote(ownerId, year)]);
+  const [homes, stays, quote] = await Promise.allSettled([getHomes(ownerId), getStays(ownerId, year), chooseHolidayQuote(ownerId, year)]);
   return {
     ...EMPTY_STORY,
     ...(stays.status === 'fulfilled' ? stays.value : {}),

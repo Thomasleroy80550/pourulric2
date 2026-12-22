@@ -9,7 +9,7 @@ import { toast } from 'sonner';
 import { getAllProfiles, getAccountantRequests, updateAccountantRequestStatus, AccountantRequest, updateUser } from '@/lib/admin-api';
 import { UserProfile, OnboardingStatus } from '@/lib/profile-api';
 import { Skeleton } from '@/components/ui/skeleton';
-import { PlusCircle, Loader2, Edit, LogIn, Upload, Search, CreditCard, FileText, Trash2, ArrowRight, CheckCircle, Mail, RotateCcw, UserX, MoreHorizontal, History, Phone, Building2, ArrowUpDown } from 'lucide-react';
+import { PlusCircle, Loader2, Edit, LogIn, Upload, Search, CreditCard, FileText, Trash2, ArrowRight, CheckCircle, Mail, RotateCcw, UserX, MoreHorizontal, History, Phone, Building2, ArrowUpDown, Gift } from 'lucide-react';
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
   DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent, DropdownMenuCheckboxItem,
@@ -43,6 +43,7 @@ import { Switch } from '@/components/ui/switch';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import OnboardingMiniProgress from '@/components/OnboardingMiniProgress';
 import { sendEmail, createNotification } from '@/lib/notifications-api';
+import HolidayGreetingsModal from '@/components/HolidayGreetingsModal';
 import UserAuthHistoryDialog from '@/components/admin/UserAuthHistoryDialog';
 import PaymentGradeBadge from '@/components/admin/PaymentGradeBadge';
 import { fetchClientPaymentScore, getStoredPaymentScores, type StoredPaymentScore } from '@/lib/payment-score-api';
@@ -107,6 +108,7 @@ const AdminUsersPage: React.FC = () => {
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<UserProfile | null>(null);
   const [historyUser, setHistoryUser] = useState<UserProfile | null>(null);
+  const [greetingsUser, setGreetingsUser] = useState<UserProfile | null>(null);
   const [pendingApproval, setPendingApproval] = useState<AccountantRequest | null>(null);
   const [isSwitchingUser, setIsSwitchingUser] = useState<string | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
@@ -825,6 +827,7 @@ const AdminUsersPage: React.FC = () => {
                     <DropdownMenuItem onClick={() => handleEditClick(user)}><Edit className="mr-2 h-4 w-4" />Modifier le client</DropdownMenuItem>
                     <DropdownMenuItem onClick={() => navigate(`/admin/statements?userId=${user.id}`)}><FileText className="mr-2 h-4 w-4" />Voir les relevés</DropdownMenuItem>
                     <DropdownMenuItem onClick={() => setHistoryUser(user)}><History className="mr-2 h-4 w-4" />Historique de connexion</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => setGreetingsUser(user)}><Gift className="mr-2 h-4 w-4" />Voir sa carte de vœux</DropdownMenuItem>
                     <DropdownMenuItem onClick={() => handleSwitchUser(user.id)} disabled={isSwitchingUser === user.id}>
                       {isSwitchingUser === user.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <LogIn className="mr-2 h-4 w-4" />}
                       Se connecter en tant que ce client
@@ -1447,6 +1450,17 @@ const AdminUsersPage: React.FC = () => {
         onOpenChange={setIsStripeDetailsOpen}
         stripeAccountId={selectedStripeAccountId}
       />
+      {greetingsUser && (
+        <HolidayGreetingsModal
+          key={greetingsUser.id}
+          name={greetingsUser.first_name?.trim() || greetingsUser.last_name?.trim() || ''}
+          clientSince={greetingsUser.contract_start_date}
+          ownerId={greetingsUser.id}
+          isPreview
+          isOpen
+          onDismiss={() => setGreetingsUser(null)}
+        />
+      )}
       {historyUser && (
         <UserAuthHistoryDialog key={historyUser.id} user={historyUser} onClose={() => setHistoryUser(null)} />
       )}

@@ -287,7 +287,7 @@ export const SessionContextProvider: React.FC<{ children: React.ReactNode }> = (
         <HolidayGreetingsModal
           name={profile?.first_name?.trim() || profile?.last_name?.trim() || ''}
           clientSince={profile?.contract_start_date}
-          isAdmin={profile?.role === 'admin'}
+          ownerId={profile && profile.role !== 'admin' ? profile.id : null}
           isOpen={showGreetingsModal}
           onDismiss={handleDismissGreetingsModal}
         />

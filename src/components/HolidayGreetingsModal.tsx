@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
-import { EMPTY_STORY, EXAMPLE_STORY, getHolidayStory, getHolidayYear, type HolidayStory } from '@/lib/holiday-story';
+import { EXAMPLE_STORY, getHolidayStory, getHolidayYear, type HolidayStory } from '@/lib/holiday-story';
 import './holiday-card.css';
 
 type Scene = 'envelope' | 'home' | 'stays' | 'quote' | 'letter';
@@ -9,7 +9,9 @@ type Scene = 'envelope' | 'home' | 'stays' | 'quote' | 'letter';
 interface HolidayGreetingsModalProps {
   name: string;
   clientSince?: string;
-  isAdmin: boolean;
+  /** null : carte d'exemple. */
+  ownerId: string | null;
+  isPreview?: boolean;
   isOpen: boolean;
   onDismiss: () => void;
 }
@@ -76,24 +78,24 @@ function House() {
   );
 }
 
-export default function HolidayGreetingsModal({ name, clientSince, isAdmin, isOpen, onDismiss }: HolidayGreetingsModalProps) {
+export default function HolidayGreetingsModal({ name, clientSince, ownerId, isPreview = false, isOpen, onDismiss }: HolidayGreetingsModalProps) {
   const [scene, setScene] = useState<Scene>('envelope');
-  const [story, setStory] = useState<HolidayStory>(isAdmin ? EXAMPLE_STORY : EMPTY_STORY);
+  const [story, setStory] = useState<HolidayStory | null>(ownerId ? null : EXAMPLE_STORY);
   const year = getHolidayYear();
   const sinceYear = Number(clientSince?.slice(0, 4)) || year;
 
   useEffect(() => {
-    if (isAdmin) return;
+    if (!ownerId) return;
     let active = true;
-    getHolidayStory().then((result) => { if (active) setStory(result); });
+    getHolidayStory(ownerId).then((result) => { if (active) setStory(result); });
     return () => { active = false; };
-  }, [isAdmin]);
+  }, [ownerId]);
 
   const scenes: Scene[] = [
     'envelope',
-    ...(story.homes.length ? ['home' as const] : []),
-    ...(story.stays > 0 ? ['stays' as const] : []),
-    ...(story.quote ? ['quote' as const] : []),
+    ...(story?.homes.length ? ['home' as const] : []),
+    ...(story && story.stays > 0 ? ['stays' as const] : []),
+    'quote',
     'letter',
   ];
   const next = () => scene === 'letter' ? onDismiss() : setScene(scenes[scenes.indexOf(scene) + 1]);
@@ -108,7 +110,7 @@ export default function HolidayGreetingsModal({ name, clientSince, isAdmin, isOp
         className="hk-card left-0 top-0 block h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 overflow-hidden border-0 p-0 text-[#fff4da] sm:rounded-none [&>button]:right-5 [&>button]:top-5 [&>button]:p-2"
       >
         <div className="absolute inset-0" aria-hidden="true">
-          {showStays && Array.from({ length: story.stays }, (_, i) => (
+          {story && showStays && Array.from({ length: story.stays }, (_, i) => (
             <i
               key={i}
               className="hk-light"
@@ -133,12 +135,12 @@ export default function HolidayGreetingsModal({ name, clientSince, isAdmin, isOp
               <DialogTitle className={`${heading} mt-8 text-4xl sm:text-6xl`}><Typed text={name ? `${name}, cette lettre est pour vous.` : 'Cette lettre est pour vous.'} /></DialogTitle>
             </>}
 
-            {scene === 'home' && <>
+            {story && scene === 'home' && <>
               <p className="text-lg text-[#d5e0e8] sm:text-2xl">{story.stays > 0 ? `En ${year}, une lumière est restée allumée ici.` : 'Il y a un endroit qui compte pour vous.'}</p>
               <DialogTitle className={`${heading} mt-5 break-words text-5xl text-[#ffdf9a] sm:text-7xl`}><Typed text={formatHomes(story.homes)} /></DialogTitle>
             </>}
 
-            {scene === 'stays' && <>
+            {story && scene === 'stays' && <>
               <DialogTitle className={heading}>
                 <span className="block text-8xl tabular-nums text-[#ffdf9a] sm:text-[10rem] sm:leading-none"><StayCounter stays={story.stays} /></span>
                 <span className="mt-3 block text-3xl sm:text-5xl">{story.stays > 1 ? 'séjours chez vous' : 'séjour chez vous'}</span>
@@ -149,13 +151,19 @@ export default function HolidayGreetingsModal({ name, clientSince, isAdmin, isOp
               </p>
             </>}
 
-            {scene === 'quote' && story.quote && <>
+            {story?.quote && scene === 'quote' && <>
               <DialogTitle className="text-lg font-normal tracking-normal text-[#d5e0e8] sm:text-2xl">Et quelqu’un vous a laissé ces mots.</DialogTitle>
-              <blockquote className="mx-auto mt-6 max-w-2xl whitespace-pre-line break-words font-serif text-2xl leading-snug sm:text-4xl sm:leading-snug">« {story.quote.text} »</blockquote>
+              <blockquote className={`mx-auto mt-6 max-w-2xl whitespace-pre-line break-words font-serif leading-snug ${story.quote.text.length > 180 ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-4xl'}`}>« {story.quote.text} »</blockquote>
               <p className="mt-5 text-lg text-[#ffdf9a]">{story.quote.author}</p>
             </>}
 
-            {scene === 'letter' && (
+            {story && !story.quote && scene === 'quote' && <>
+              <DialogTitle className="text-lg font-normal tracking-normal text-[#d5e0e8] sm:text-2xl">Et un mot de notre part.</DialogTitle>
+              <p className="mx-auto mt-6 max-w-2xl font-serif text-2xl leading-snug sm:text-4xl sm:leading-snug">{story.stays > 0 ? 'Merci de prendre soin de celles et ceux qui passent votre porte. On ne vous le dit pas assez souvent.' : 'Merci de nous avoir choisis. Nous avons hâte d’écrire la suite avec vous.'}</p>
+              <p className="mt-5 text-lg text-[#ffdf9a]">L’équipe Hello Keys</p>
+            </>}
+
+            {story && scene === 'letter' && (
               <article className="hk-letter mx-auto max-w-xl px-7 py-10 text-left font-serif text-lg leading-relaxed text-[#3b3128] sm:px-14 sm:py-14 sm:text-xl sm:leading-relaxed">
                 <DialogTitle className={`${heading} mb-6 text-4xl text-[#8c3b36] sm:text-5xl`}><Typed text={name ? `${name},` : 'À vous,'} /></DialogTitle>
                 <p>Confier ses clés, c’est confier un peu de soi. {sinceYear < year ? `Vous le faites depuis ${sinceYear}, et nous ne l’avons jamais pris à la légère.` : 'Merci de l’avoir fait avec nous cette année.'}</p>
@@ -166,10 +174,11 @@ export default function HolidayGreetingsModal({ name, clientSince, isAdmin, isOp
               </article>
             )}
 
-            <Button onClick={next} className="mt-8 h-auto rounded-full bg-[#ffdf9a] px-8 py-4 text-base text-[#1b2c3f] hover:bg-[#fff0cb]">
-              {scene === 'envelope' ? 'Ouvrir ma lettre' : scene === 'letter' ? 'Retrouver mon espace' : 'Continuer'}
+            <Button onClick={next} disabled={!story} className="mt-8 h-auto rounded-full bg-[#ffdf9a] px-8 py-4 text-base text-[#1b2c3f] hover:bg-[#fff0cb]">
+              {!story ? 'Un instant…' : scene === 'envelope' ? 'Ouvrir ma lettre' : scene === 'letter' ? 'Retrouver mon espace' : 'Continuer'}
             </Button>
-            {isAdmin && <p className="mt-4 text-sm text-[#d5e0e8]">Aperçu admin : logement, chiffres et avis d’exemple. Chaque client voit les siens.</p>}
+            {!ownerId && <p className="mt-4 text-sm text-[#d5e0e8]">Carte d’exemple. Pour voir celle d’un client : Gestion des clients, menu « … », « Voir sa carte de vœux ».</p>}
+            {isPreview && story && <p className="mt-4 text-sm text-[#d5e0e8]">Aperçu admin · {story.quote ? 'vrai avis de voyageur' : 'aucun avis trouvé, mot de l’équipe à la place'}</p>}
           </div>
         </div>
       </DialogContent>

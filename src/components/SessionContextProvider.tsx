@@ -280,6 +280,7 @@ export const SessionContextProvider: React.FC<{ children: React.ReactNode }> = (
       )}
       {showGreetingsModal && !showCguvModal && !showOnboardingConfetti && (
         <HolidayGreetingsModal
+          name={profile?.first_name?.trim() || profile?.last_name?.trim() || ''}
           isOpen={showGreetingsModal}
           onDismiss={handleDismissGreetingsModal}
         />

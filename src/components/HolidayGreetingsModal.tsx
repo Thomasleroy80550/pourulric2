@@ -164,13 +164,35 @@ export default function HolidayGreetingsModal({ name, clientSince, ownerId, isPr
             </>}
 
             {story && scene === 'letter' && (
-              <article className="hk-letter mx-auto max-w-xl px-7 py-10 text-left font-serif text-lg leading-relaxed text-[#3b3128] sm:px-14 sm:py-14 sm:text-xl sm:leading-relaxed">
-                <DialogTitle className={`${heading} mb-6 text-4xl text-[#8c3b36] sm:text-5xl`}><Typed text={name ? `${name},` : 'À vous,'} /></DialogTitle>
-                <p>Confier ses clés, c’est confier un peu de soi. {sinceYear < year ? `Vous le faites depuis ${sinceYear}, et nous ne l’avons jamais pris à la légère.` : 'Merci de l’avoir fait avec nous cette année.'}</p>
-                {story.stays > 0 && <p className="mt-4">Cette année, des gens se sont retrouvés chez vous. Ils y ont dîné tard, dormi longtemps, et sont repartis avec un souvenir. C’est vous qui avez rendu cela possible.</p>}
-                <p className="mt-4">Pour ces fêtes, nous vous souhaitons la même chose : une maison chaude, une table bien remplie, et les personnes que vous aimez tout près de vous.</p>
-                <p className="mt-6">Merci, du fond du cœur.</p>
-                <p className="mt-2 text-2xl italic text-[#8c3b36]">L’équipe Hello Keys</p>
+              <article className="hk-letter relative mx-auto max-w-2xl rounded-sm px-7 py-8 text-left font-serif text-[1.0625rem] leading-relaxed text-[#3b3128] sm:px-14 sm:py-12 sm:text-xl sm:leading-relaxed">
+                <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-[#96744e]/35 pb-4 font-sans text-[0.625rem] font-semibold uppercase tracking-[0.18em] text-[#775535] sm:text-[0.6875rem]">
+                  <span className="inline-flex items-center gap-2"><span aria-hidden="true" className="text-base leading-none">✦</span> Hello Keys</span>
+                  <span>Fin d’année · {year}</span>
+                </header>
+                <DialogTitle className={`${heading} mb-5 mt-6 break-words text-4xl italic text-[#843831] sm:text-6xl`}>
+                  <Typed text={name ? `${name},` : 'À vous,'} />
+                </DialogTitle>
+                <div className="space-y-4">
+                  <p>{sinceYear < year
+                    ? `Depuis ${sinceYear}, vous nous confiez vos clés. Ce geste peut sembler simple. Pour nous, il dit beaucoup : vous nous faites confiance pour prendre soin d’un lieu qui compte pour vous.`
+                    : story.homes.length > 0 || story.stays > 0
+                      ? 'Quand vous nous confiez vos clés, vous nous laissez prendre soin d’un lieu qui compte pour vous. Avant que l’année s’achève, on tenait à vous remercier pour cette confiance.'
+                      : 'Avant que l’année s’achève, on tenait à vous remercier de nous avoir fait une place dans vos projets. La suite reste à écrire, et on est heureux de l’écrire avec vous.'}</p>
+                  {story.stays > 0 && <p>
+                    {story.homes.length === 1
+                      ? <>Cette année, <strong className="font-semibold text-[#843831]">{story.homes[0]}</strong> a accueilli des voyageurs.</>
+                      : 'Cette année, des voyageurs ont posé leurs valises chez vous.'}{' '}
+                    Peut-être qu’ils se souviendront d’un premier café au calme ou d’une longue soirée ensemble. On ne saura pas toujours quel souvenir est resté, mais c’est chez vous qu’il a commencé.
+                  </p>}
+                  <p>Pour les fêtes, on vous souhaite des matinées sans urgence, des conversations qui s’éternisent et un peu plus de temps avec les personnes qui vous sont chères.</p>
+                </div>
+                <footer className="mt-6 flex items-end justify-between gap-3 border-t border-[#96744e]/35 pt-4 sm:mt-8">
+                  <div>
+                    <p className="text-base text-[#69513a]">De tout cœur, belles fêtes.</p>
+                    <p className="hk-letter-signature mt-1 text-2xl italic leading-tight text-[#843831] sm:text-3xl">L’équipe Hello Keys</p>
+                  </div>
+                  <span aria-hidden="true" className="hk-letter-seal grid size-11 shrink-0 place-items-center text-sm text-[#ffdfaa] sm:size-14 sm:text-base">HK</span>
+                </footer>
               </article>
             )}
 

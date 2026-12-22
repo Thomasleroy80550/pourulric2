@@ -82,10 +82,29 @@
   box-shadow: 0 4px 10px #3b141499;
 }
 .hk-letter {
-  background: linear-gradient(120deg, #fff7e4, #f6e6c6);
-  box-shadow: 0 30px 80px #050c16b3;
+  background:
+    repeating-linear-gradient(105deg, #7b543908 0 1px, transparent 1px 5px),
+    radial-gradient(ellipse at 16% 5%, #fffaf0, transparent 72%),
+    linear-gradient(140deg, #fcf1dc 30%, #f1dfbd);
+  box-shadow: 0 30px 80px #050c16b3, inset 0 0 32px #a4733622;
   transform-origin: top;
   animation: hkUnfold 1.2s both;
+}
+.hk-letter::before {
+  content: '';
+  position: absolute;
+  inset: 9px;
+  border: 3px double #9b744961;
+  border-radius: 1px;
+  pointer-events: none;
+}
+.hk-letter-signature { font-family: 'Snell Roundhand', 'Segoe Script', 'Bradley Hand', Georgia, serif; }
+.hk-letter-seal {
+  border: 3px double #d8a16d;
+  border-radius: 49% 51% 47% 53%;
+  background: radial-gradient(circle at 34% 25%, #b05346, #792e30 76%);
+  box-shadow: 1px 3px 5px #53332466;
+  transform: rotate(-9deg);
 }
 
 @keyframes hkFade { from { opacity: 0; } }

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { EXAMPLE_STORY, getHolidayStory, getHolidayYear, type HolidayStory } from '@/lib/holiday-story';
+import HolidayQuoteApproval from './admin/HolidayQuoteApproval';
 import './holiday-card.css';
 
 type Scene = 'envelope' | 'home' | 'stays' | 'quote' | 'letter';
@@ -87,9 +88,9 @@ export default function HolidayGreetingsModal({ name, clientSince, ownerId, isPr
   useEffect(() => {
     if (!ownerId) return;
     let active = true;
-    getHolidayStory(ownerId).then((result) => { if (active) setStory(result); });
+    getHolidayStory(ownerId, year).then((result) => { if (active) setStory(result); });
     return () => { active = false; };
-  }, [ownerId]);
+  }, [ownerId, year]);
 
   const scenes: Scene[] = [
     'envelope',
@@ -174,11 +175,20 @@ export default function HolidayGreetingsModal({ name, clientSince, ownerId, isPr
               </article>
             )}
 
+            {isPreview && ownerId && story && scene === 'quote' && (
+              <HolidayQuoteApproval
+                ownerId={ownerId}
+                year={year}
+                approved={story.quote}
+                onChange={(quote) => setStory((current) => current && { ...current, quote })}
+              />
+            )}
+
             <Button onClick={next} disabled={!story} className="mt-8 h-auto rounded-full bg-[#ffdf9a] px-8 py-4 text-base text-[#1b2c3f] hover:bg-[#fff0cb]">
               {!story ? 'Un instant…' : scene === 'envelope' ? 'Ouvrir ma lettre' : scene === 'letter' ? 'Retrouver mon espace' : 'Continuer'}
             </Button>
             {!ownerId && <p className="mt-4 text-sm text-[#d5e0e8]">Carte d’exemple. Pour voir celle d’un client : Gestion des clients, menu « … », « Voir sa carte de vœux ».</p>}
-            {isPreview && story && <p className="mt-4 text-sm text-[#d5e0e8]">Aperçu admin · {story.quote ? 'vrai avis de voyageur' : 'aucun avis trouvé, mot de l’équipe à la place'}</p>}
+            {isPreview && story && <p className="mt-4 text-sm text-[#d5e0e8]">Aperçu admin · {story.quote ? 'avis de voyageur validé' : 'aucun avis validé · mot de l’équipe à la place'}</p>}
           </div>
         </div>
       </DialogContent>

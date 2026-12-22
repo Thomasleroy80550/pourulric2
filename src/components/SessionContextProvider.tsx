@@ -11,6 +11,7 @@ import AccountSuspendedScreen from './AccountSuspendedScreen';
 import PwaSessionLock from './PwaSessionLock';
 import { getProfile, updateProfile, UserProfile, updateUserLastSeen } from '@/lib/profile-api';
 import { CURRENT_CGUV_VERSION } from '@/lib/constants';
+import { greetingsSeenKey } from '@/lib/holiday-story';
 import { toast } from 'sonner';
 
 interface SessionContextType {
@@ -101,7 +102,10 @@ export const SessionContextProvider: React.FC<{ children: React.ReactNode }> = (
           setShowCguvModal(false);
         }
 
-        setShowGreetingsModal(!greetingsDismissedRef.current);
+        // Les clients voient la carte une seule fois ; les admins peuvent la revoir à chaque chargement.
+        setShowGreetingsModal(
+          !greetingsDismissedRef.current && (isAdmin || !localStorage.getItem(greetingsSeenKey(userProfile.id)))
+        );
       }
     } else {
       // No session, redirect to login if not already there
@@ -225,6 +229,7 @@ export const SessionContextProvider: React.FC<{ children: React.ReactNode }> = (
 
   const handleDismissGreetingsModal = () => {
     greetingsDismissedRef.current = true;
+    if (profile) localStorage.setItem(greetingsSeenKey(profile.id), '1');
     setShowGreetingsModal(false);
   };
 
@@ -281,6 +286,8 @@ export const SessionContextProvider: React.FC<{ children: React.ReactNode }> = (
       {showGreetingsModal && !showCguvModal && !showOnboardingConfetti && (
         <HolidayGreetingsModal
           name={profile?.first_name?.trim() || profile?.last_name?.trim() || ''}
+          clientSince={profile?.contract_start_date}
+          isAdmin={profile?.role === 'admin'}
           isOpen={showGreetingsModal}
           onDismiss={handleDismissGreetingsModal}
         />

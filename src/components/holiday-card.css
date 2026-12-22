@@ -1,1 +1,96 @@
-.holiday-card{background:radial-gradient(ellipse at 85% 25%,#3c485c,transparent 55%),linear-gradient(150deg,#132c39,#151a2e 65%,#392937);box-shadow:0 30px 100px #080d1bd9,inset 0 0 0 5px #192435,inset 0 0 0 6px #a98e594f}.holiday-ink{color:#ffe8ad;text-shadow:0 0 24px #e5b75c70}.holiday-stage{position:relative;perspective:650px;height:clamp(145px,26vh,215px);margin:8px auto 14px;max-width:420px;overflow:hidden}.holiday-star{position:absolute;width:3px;height:3px;border-radius:50%;background:#fff0c4;box-shadow:0 0 7px #ffe8a3;animation:hkTwinkle 2.7s alternate infinite}.holiday-envelope{position:absolute;inset:14% 13% 5%;border:1px solid #ddc192;background:conic-gradient(from 54deg at 50% 52%,#cbb089 0 81deg,#f5dfb7 81deg 170deg,#d6be99 170deg 247deg,#f8e4c5 247deg);box-shadow:0 12px 22px #06071299;transform:rotate(-4deg)}.holiday-flap{position:absolute;inset:0;background:linear-gradient(145deg,#fff2d9,#b99a71);clip-path:polygon(0 0,100% 0,50% 62%);transform-origin:top}.holiday-seal{position:absolute;top:52%;left:50%;transform:translate(-50%,-50%);border:5px double #cb8b72;border-radius:48% 53% 46% 51%;background:radial-gradient(at 35% 20%,#bb654f,#752e33 70%);color:#f2c795;font-size:25px;width:48px;height:48px;box-shadow:1px 4px 4px #53332477}.holiday-village{position:absolute;inset:auto 0 0;width:100%;height:96%;transform-origin:bottom;transform:rotateX(85deg);opacity:0}.holiday-card[data-unsealed=true] .holiday-flap{transform:rotateX(165deg);transition:transform .55s}.holiday-card[data-unsealed=true] .holiday-envelope{animation:hkUnseal .85s forwards}.holiday-card[data-unsealed=true] .holiday-seal{opacity:0;transition:opacity .2s}.holiday-card[data-unsealed=true] .holiday-village{animation:hkRise 1.2s .25s both}.holiday-letter{background:linear-gradient(110deg,#f4e1bd,#fff4db 50%,#ead4ac);padding:18px;border:3px double #c2a475;box-shadow:0 8px 20px #0004;transform-origin:top;animation:hkLetter .8s both}.holiday-comet{opacity:0;position:absolute;top:0;left:0;width:25%;height:2px;background:linear-gradient(90deg,transparent,#fff1c4);filter:drop-shadow(0 0 4px #ffd987)}.holiday-card[data-unsealed=true] .holiday-comet{animation:hkFly 1.3s both}@keyframes hkFly{0%{transform:translate(-100%,0) rotate(18deg);opacity:0}20%,85%{opacity:1}100%{transform:translate(420%,70px) rotate(18deg);opacity:0}}@keyframes hkUnseal{35%{opacity:1}100%{transform:translateY(95%) rotate(4deg);opacity:0}}@keyframes hkRise{from{transform:rotateX(85deg);opacity:0}to{transform:rotateX(0);opacity:1}}@keyframes hkLetter{from{transform:perspective(600px) rotateX(-65deg);opacity:0}to{transform:none;opacity:1}}@keyframes hkTwinkle{to{opacity:.25}}@media(prefers-reduced-motion:reduce){.holiday-card *, .holiday-card[data-unsealed=true] *{animation:none!important;transition:none!important}.holiday-card[data-unsealed=true] .holiday-envelope{display:none}.holiday-card[data-unsealed=true] .holiday-village{transform:none;opacity:1}}
+.hk-card {
+  background: linear-gradient(180deg, #0b1828 0%, #17304a 58%, #45607a 100%);
+  animation: hkFade .8s both !important;
+}
+.hk-scene { animation: hkArrive 1s both; }
+
+.hk-light {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #ffe6a8;
+  box-shadow: 0 0 12px 3px #ffcf6e99;
+  animation: hkLight 1s both;
+}
+.hk-card[data-scene='quote'] .hk-light,
+.hk-card[data-scene='letter'] .hk-light { filter: opacity(.45); transition: filter 1s; }
+
+.hk-snow {
+  position: absolute;
+  top: -10px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #ffffffb0;
+  animation: hkSnow linear infinite;
+}
+.hk-comet {
+  position: absolute;
+  top: 8%;
+  left: 0;
+  width: 30vw;
+  height: 3px;
+  background: linear-gradient(90deg, transparent, #fff3cf);
+  filter: drop-shadow(0 0 8px #ffd987);
+  animation: hkComet 1.6s ease-in both;
+}
+
+.hk-house { position: absolute; inset: auto 0 0; width: 100%; height: 36vh; }
+.hk-window { fill: #22303f; transition: fill 1.4s .5s; }
+.hk-door { transform-box: fill-box; transform-origin: left; transition: transform 1.4s .9s; }
+.hk-glow { opacity: 0; transition: opacity 1.6s 1.1s; }
+.hk-card:not([data-scene='envelope']) .hk-window { fill: #ffd98a; }
+.hk-card:not([data-scene='envelope']) .hk-door { transform: scaleX(.18); }
+.hk-card:not([data-scene='envelope']) .hk-glow { opacity: .55; }
+.hk-smoke { opacity: .35; animation: hkSmoke 5s ease-in-out infinite alternate; }
+
+.hk-envelope {
+  position: relative;
+  width: min(68vw, 300px);
+  aspect-ratio: 3 / 2;
+  margin: 0 auto;
+  background: conic-gradient(from 56deg at 50% 54%, #d9bf94 0 68deg, #ead4ad 68deg 248deg, #d9bf94 248deg 304deg, #fbeccd 304deg);
+  box-shadow: 0 24px 60px #050c1699;
+  animation: hkFloat 4s ease-in-out infinite alternate;
+}
+.hk-seal {
+  position: absolute;
+  top: 54%;
+  left: 50%;
+  display: grid;
+  width: 64px;
+  height: 64px;
+  place-items: center;
+  transform: translate(-50%, -50%);
+  border-radius: 48% 53% 46% 51%;
+  background: radial-gradient(circle at 35% 25%, #c4584d, #7d2a2c 72%);
+  color: #ffdcae;
+  font-family: Georgia, serif;
+  font-size: 20px;
+  box-shadow: 0 4px 10px #3b141499;
+}
+.hk-letter {
+  background: linear-gradient(120deg, #fff7e4, #f6e6c6);
+  box-shadow: 0 30px 80px #050c16b3;
+  transform-origin: top;
+  animation: hkUnfold 1.2s both;
+}
+
+@keyframes hkFade { from { opacity: 0; } }
+@keyframes hkArrive { from { opacity: 0; transform: translateY(24px); } }
+@keyframes hkLight { from { opacity: 0; transform: translateY(45vh) scale(.3); } }
+@keyframes hkSnow { to { transform: translate(40px, 105vh); } }
+@keyframes hkComet {
+  from { opacity: 0; transform: translate(-30vw, 0) rotate(12deg); }
+  25%, 75% { opacity: 1; }
+  to { opacity: 0; transform: translate(110vw, 25vh) rotate(12deg); }
+}
+@keyframes hkSmoke { from { transform: translateY(6px); } to { transform: translateY(-8px); opacity: .15; } }
+@keyframes hkFloat { from { transform: rotate(-3deg); } to { transform: translateY(-10px) rotate(-1deg); } }
+@keyframes hkUnfold { from { opacity: 0; transform: perspective(1000px) rotateX(-70deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .hk-card, .hk-card * { animation: none !important; transition: none !important; }
+  .hk-snow, .hk-comet { display: none; }
+}

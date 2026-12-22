@@ -1,30 +1,178 @@
 import { useEffect, useState } from 'react';
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { EMPTY_STORY, EXAMPLE_STORY, getHolidayStory, getHolidayYear, type HolidayStory } from '@/lib/holiday-story';
 import './holiday-card.css';
 
-export default function HolidayGreetingsModal({ name, isOpen, onDismiss }: { name: string; isOpen: boolean; onDismiss: () => void }) {
-  const [opened, setOpened] = useState(false);
-  const [typed, setTyped] = useState('');
-  const dedication = name ? `Pour ${name}` : 'Pour vous';
+type Scene = 'envelope' | 'home' | 'stays' | 'quote' | 'letter';
+
+interface HolidayGreetingsModalProps {
+  name: string;
+  clientSince?: string;
+  isAdmin: boolean;
+  isOpen: boolean;
+  onDismiss: () => void;
+}
+
+const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function useCountTo(target: number, duration: number) {
+  const [value, setValue] = useState(0);
   useEffect(() => {
-    if (!opened) return;
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { setTyped(dedication); return; }
-    const letters = Array.from(dedication);
-    let i = 0;
-    const timer = window.setInterval(() => { setTyped(letters.slice(0, ++i).join('')); if (i >= letters.length) window.clearInterval(timer); }, 85);
+    if (prefersReducedMotion()) { setValue(target); return; }
+    const start = performance.now();
+    const timer = window.setInterval(() => {
+      const progress = Math.min(1, (performance.now() - start) / duration);
+      setValue(Math.round(target * progress));
+      if (progress === 1) window.clearInterval(timer);
+    }, 40);
     return () => window.clearInterval(timer);
-  }, [opened, dedication]);
-  return <Dialog open={isOpen} onOpenChange={open => { if (!open) onDismiss(); }}><DialogContent className="holiday-card block max-h-[92dvh] w-[94vw] max-w-xl overflow-y-auto border-[#8c7656] px-5 py-8 text-center text-[#fff2cd] sm:rounded-3xl sm:px-10" data-unsealed={opened}>
-    <p className="text-[10px] uppercase tracking-[.35em] text-[#e8c989]">Hello Keys · Édition des fêtes</p>
-    <DialogTitle className="relative mt-5 break-words font-serif text-4xl font-normal italic sm:text-5xl"><span className="sr-only">{opened ? dedication : 'Courrier de minuit'}</span><span aria-hidden="true" className="holiday-ink">{opened ? typed || '\u00a0' : 'Courrier de minuit'}</span></DialogTitle>
-    <div className="holiday-stage" aria-hidden="true">
-      {Array.from({length:30},(_,i)=><i key={i} className="holiday-star" style={{left:`${(i*37)%99}%`,top:`${(i*23)%72}%`,animationDelay:`-${i*.4}s`}}/>)}
-      <div className="holiday-comet" />
-      <svg className="holiday-village" viewBox="0 0 400 175" fill="none"><circle cx="310" cy="33" r="21" fill="#ffeac1"/><path d="m0 123 77-82 39 34 59-66 86 89 45-41 94 72v46H0" fill="#586e83"/><path d="m144 44 31-35 31 32-20-9-10 6-9-13z" fill="#e4eef3"/><path d="M0 130q99-55 205-9t195-8v62H0" fill="#becfdc"/>{[24,78,143,209,270,334].map((x,i)=><g key={x} transform={`translate(${x} ${92 + i%2*15})`}><path d="M0 17 21-1l20 18v36H0z" fill={i%2?'#854e48':'#5b596d'}/><path d="m-5 19 26-26 26 25-6 4L21 2 0 23z" fill="#fff6e6"/><path d="M6 25h8v10H6zm20 0h8v10h-8z" fill="#ffda82"/></g>)}<path d="M0 151q87-24 181 0t219-7v31H0" fill="#f7eddf"/>{[9,117,258,390].map(x=><path key={x} transform={`translate(${x} 96)`} d="m0 0-10 20h5l-10 17h7l-12 20h40L8 37h7L5 20h5z" fill="#23494b"/>)}</svg>
-      <div className="holiday-envelope"><div className="holiday-flap"/><span className="holiday-seal">✦</span></div>
-    </div>
-    <div key={String(opened)} className={opened ? 'holiday-letter' : 'relative'}>{opened && <h2 className="font-serif text-3xl italic text-[#805817]">Joyeuses fêtes !</h2>}<DialogDescription className={opened ? 'mt-2 text-sm leading-relaxed text-[#524332]' : 'text-sm italic text-[#f2dfbe]'}>{opened ? 'Que cette fin d’année vous offre le temps d’un long repas, la joie des retrouvailles et quelques matins sans réveil. Merci de nous avoir fait une place dans votre année.' : 'Un petit monde se cache derrière ce sceau…'}</DialogDescription>{opened && <p className="mt-3 font-serif italic text-[#795b31]">De tout cœur, l’équipe Hello Keys</p>}</div>
-    <Button className="relative mt-5 rounded-full bg-[#f3dba6] px-7 text-[#30271f] hover:bg-[#fff1c9]" onClick={()=>opened ? onDismiss() : setOpened(true)}>{opened ? 'Retrouver mon espace' : 'Briser le sceau ✦'}</Button>
-  </DialogContent></Dialog>;
+  }, [target, duration]);
+  return value;
+}
+
+function Typed({ text }: { text: string }) {
+  const letters = Array.from(text);
+  const count = useCountTo(letters.length, letters.length * 70);
+  return <>
+    <span className="sr-only">{text}</span>
+    <span aria-hidden="true">{letters.slice(0, count).join('')}<span className="opacity-0">{letters.slice(count).join('')}</span></span>
+  </>;
+}
+
+function StayCounter({ stays }: { stays: number }) {
+  return <><span className="sr-only">{stays}</span><span aria-hidden="true">{useCountTo(stays, 2600)}</span></>;
+}
+
+function formatHomes(homes: string[]) {
+  if (homes.length > 3) return `Vos ${homes.length} logements`;
+  return homes.length > 1 ? `${homes.slice(0, -1).join(', ')} et ${homes[homes.length - 1]}` : homes[0];
+}
+
+function House() {
+  return (
+    <svg className="hk-house" viewBox="0 0 800 300" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+      <path d="M-400 210q240-70 480-20t420-10 700 20v120H-400z" fill="#24405a" />
+      <g fill="#152a40">
+        <path d="M95 235v-62l38-34 38 34v62zM610 240v-70l45-38 45 38v70z" />
+        <path d="M225 245l22-75 22 75zM545 248l24-88 24 88zM735 245l20-66 20 66zM35 245l20-66 20 66z" />
+      </g>
+      <path className="hk-smoke" d="M463 78q-14-18 0-34t0-34" fill="none" stroke="#dfe6ec" strokeWidth="7" strokeLinecap="round" />
+      <path d="M452 78h24v58h-24z" fill="#7b3f3b" />
+      <path d="M310 158h180v112H310z" fill="#a2574c" />
+      <path d="M290 164 400 72l110 92-12 10-98-80-98 80z" fill="#fff8ea" />
+      <path d="M322 158 400 94l78 64z" fill="#8c4a42" />
+      <g className="hk-window">
+        <circle cx="400" cy="133" r="13" />
+        <path d="M328 182h36v38h-36zM436 182h36v38h-36z" />
+      </g>
+      <path d="M346 182v38M328 201h36M454 182v38M436 201h36" stroke="#5c332e" strokeWidth="3" />
+      <path className="hk-window" d="M382 202h36v68h-36z" />
+      <path className="hk-door" d="M382 202h36v68h-36z" fill="#1f4a4a" />
+      <path className="hk-glow" d="M382 268h36l60 32H322z" fill="#ffd98a" />
+      <path d="M-400 262q300-24 600 2t420-6 580 8v40H-400z" fill="#eef3f6" />
+      <path className="hk-glow" d="M384 262h32l44 38H340z" fill="#ffd98a" />
+    </svg>
+  );
+}
+
+export default function HolidayGreetingsModal({ name, clientSince, isAdmin, isOpen, onDismiss }: HolidayGreetingsModalProps) {
+  const [scene, setScene] = useState<Scene>('envelope');
+  const [story, setStory] = useState<HolidayStory>(isAdmin ? EXAMPLE_STORY : EMPTY_STORY);
+  const year = getHolidayYear();
+  const sinceYear = Number(clientSince?.slice(0, 4)) || year;
+
+  useEffect(() => {
+    if (isAdmin) return;
+    let active = true;
+    getHolidayStory().then((result) => { if (active) setStory(result); });
+    return () => { active = false; };
+  }, [isAdmin]);
+
+  const scenes: Scene[] = [
+    'envelope',
+    ...(story.homes.length ? ['home' as const] : []),
+    ...(story.stays > 0 ? ['stays' as const] : []),
+    ...(story.quote ? ['quote' as const] : []),
+    'letter',
+  ];
+  const next = () => scene === 'letter' ? onDismiss() : setScene(scenes[scenes.indexOf(scene) + 1]);
+  const showStays = scene === 'stays' || scene === 'quote' || scene === 'letter';
+  const heading = 'font-serif font-normal leading-tight tracking-normal text-balance';
+
+  return (
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onDismiss(); }}>
+      <DialogContent
+        aria-describedby={undefined}
+        data-scene={scene}
+        className="hk-card left-0 top-0 block h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 overflow-hidden border-0 p-0 text-[#fff4da] sm:rounded-none [&>button]:right-5 [&>button]:top-5 [&>button]:p-2"
+      >
+        <div className="absolute inset-0" aria-hidden="true">
+          {showStays && Array.from({ length: story.stays }, (_, i) => (
+            <i
+              key={i}
+              className="hk-light"
+              style={{
+                left: `${((i + 1) * 75.48776662) % 100}%`,
+                top: `${(((i + 1) * 56.9840291) % 100) * 0.68}%`,
+                animationDelay: `${(i / story.stays) * 2.6}s`,
+              }}
+            />
+          ))}
+          {Array.from({ length: 36 }, (_, i) => (
+            <i key={i} className="hk-snow" style={{ left: `${(i * 37) % 100}%`, animationDuration: `${9 + (i % 7)}s`, animationDelay: `-${i * 0.7}s` }} />
+          ))}
+          {scene !== 'envelope' && <div className="hk-comet" />}
+          <House />
+        </div>
+
+        <div className="relative flex h-full flex-col overflow-y-auto px-6 text-center">
+          <div key={scene} aria-live="polite" className={`hk-scene m-auto w-full max-w-3xl pt-16 ${scene === 'letter' ? 'pb-10' : 'pb-[36vh]'}`}>
+            {scene === 'envelope' && <>
+              <div className="hk-envelope" aria-hidden="true"><span className="hk-seal">HK</span></div>
+              <DialogTitle className={`${heading} mt-8 text-4xl sm:text-6xl`}><Typed text={name ? `${name}, cette lettre est pour vous.` : 'Cette lettre est pour vous.'} /></DialogTitle>
+            </>}
+
+            {scene === 'home' && <>
+              <p className="text-lg text-[#d5e0e8] sm:text-2xl">{story.stays > 0 ? `En ${year}, une lumière est restée allumée ici.` : 'Il y a un endroit qui compte pour vous.'}</p>
+              <DialogTitle className={`${heading} mt-5 break-words text-5xl text-[#ffdf9a] sm:text-7xl`}><Typed text={formatHomes(story.homes)} /></DialogTitle>
+            </>}
+
+            {scene === 'stays' && <>
+              <DialogTitle className={heading}>
+                <span className="block text-8xl tabular-nums text-[#ffdf9a] sm:text-[10rem] sm:leading-none"><StayCounter stays={story.stays} /></span>
+                <span className="mt-3 block text-3xl sm:text-5xl">{story.stays > 1 ? 'séjours chez vous' : 'séjour chez vous'}</span>
+              </DialogTitle>
+              <p className="mx-auto mt-5 max-w-xl text-lg leading-relaxed text-[#d5e0e8] sm:text-xl">
+                Chaque lumière dans ce ciel en est un.
+                {!!story.guests && !!story.nights && ` ${story.guests.toLocaleString('fr-FR')} voyageurs, ${story.nights.toLocaleString('fr-FR')} nuits, et autant de souvenirs qui portent votre adresse.`}
+              </p>
+            </>}
+
+            {scene === 'quote' && story.quote && <>
+              <DialogTitle className="text-lg font-normal tracking-normal text-[#d5e0e8] sm:text-2xl">Et quelqu’un vous a laissé ces mots.</DialogTitle>
+              <blockquote className="mx-auto mt-6 max-w-2xl whitespace-pre-line break-words font-serif text-2xl leading-snug sm:text-4xl sm:leading-snug">« {story.quote.text} »</blockquote>
+              <p className="mt-5 text-lg text-[#ffdf9a]">{story.quote.author}</p>
+            </>}
+
+            {scene === 'letter' && (
+              <article className="hk-letter mx-auto max-w-xl px-7 py-10 text-left font-serif text-lg leading-relaxed text-[#3b3128] sm:px-14 sm:py-14 sm:text-xl sm:leading-relaxed">
+                <DialogTitle className={`${heading} mb-6 text-4xl text-[#8c3b36] sm:text-5xl`}><Typed text={name ? `${name},` : 'À vous,'} /></DialogTitle>
+                <p>Confier ses clés, c’est confier un peu de soi. {sinceYear < year ? `Vous le faites depuis ${sinceYear}, et nous ne l’avons jamais pris à la légère.` : 'Merci de l’avoir fait avec nous cette année.'}</p>
+                {story.stays > 0 && <p className="mt-4">Cette année, des gens se sont retrouvés chez vous. Ils y ont dîné tard, dormi longtemps, et sont repartis avec un souvenir. C’est vous qui avez rendu cela possible.</p>}
+                <p className="mt-4">Pour ces fêtes, nous vous souhaitons la même chose : une maison chaude, une table bien remplie, et les personnes que vous aimez tout près de vous.</p>
+                <p className="mt-6">Merci, du fond du cœur.</p>
+                <p className="mt-2 text-2xl italic text-[#8c3b36]">L’équipe Hello Keys</p>
+              </article>
+            )}
+
+            <Button onClick={next} className="mt-8 h-auto rounded-full bg-[#ffdf9a] px-8 py-4 text-base text-[#1b2c3f] hover:bg-[#fff0cb]">
+              {scene === 'envelope' ? 'Ouvrir ma lettre' : scene === 'letter' ? 'Retrouver mon espace' : 'Continuer'}
+            </Button>
+            {isAdmin && <p className="mt-4 text-sm text-[#d5e0e8]">Aperçu admin : logement, chiffres et avis d’exemple. Chaque client voit les siens.</p>}
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
 }

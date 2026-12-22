@@ -20,8 +20,11 @@ import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input'; // Import Input component
 import { supabase } from '@/integrations/supabase/client';
 
+const CADENCE_DISPLAY_RESUMES_AT = Date.parse('2026-12-25T08:34:26Z');
+
 const AdminTransferSummaryPage: React.FC = () => {
   const [summaries, setSummaries] = useState<UserTransferSummary[]>([]);
+  const [hideCadenceTransfers, setHideCadenceTransfers] = useState(() => Date.now() < CADENCE_DISPLAY_RESUMES_AT);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isDetailsDialogOpen, setIsDetailsDialogOpen] = useState(false); // State for dialog visibility
@@ -63,6 +66,16 @@ const AdminTransferSummaryPage: React.FC = () => {
   useEffect(() => {
     fetchData();
   }, [fetchData]);
+
+  useEffect(() => {
+    const remaining = CADENCE_DISPLAY_RESUMES_AT - Date.now();
+    if (remaining <= 0) {
+      setHideCadenceTransfers(false);
+      return;
+    }
+    const timer = window.setTimeout(() => setHideCadenceTransfers(false), remaining);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const handleSourceStatusChange = async (invoiceId: string, source: string, newStatus: boolean) => {
     const statusKey = `${invoiceId}-${source}`;
@@ -277,7 +290,20 @@ const AdminTransferSummaryPage: React.FC = () => {
   };
 
   const filteredSummaries = summaries
+    .map(summary => ({
+      ...summary,
+      details: hideCadenceTransfers
+        ? summary.details.filter(detail => detail.reservationSource !== 'cadence')
+        : summary.details,
+      hasHiddenPending: hideCadenceTransfers && summary.details.some(detail =>
+        detail.reservationSource === 'cadence' && Object.entries(detail.amountsBySource).some(([source, amount]) =>
+          amount > 0 && !detail.transfer_statuses?.[source]
+        )
+      ),
+    }))
     .filter(summary => {
+      if (summary.details.length === 0) return false;
+
       // 1. Filter by search query
       const fullName = `${summary.first_name} ${summary.last_name}`.toLowerCase();
       if (searchQuery && !fullName.includes(searchQuery.toLowerCase())) {
@@ -335,7 +361,7 @@ const AdminTransferSummaryPage: React.FC = () => {
                 <div>
                   <CardTitle>Synthèse des Virements</CardTitle>
                   <CardDescription>
-                    Cette page récapitule le montant total à virer à chaque client, avec le détail par période.
+                    Virements par client et par période. Les totaux portent sur les virements affichés.
                   </CardDescription>
                 </div>
               </div>
@@ -436,11 +462,10 @@ const AdminTransferSummaryPage: React.FC = () => {
                 {filteredSummaries.length > 0 ? (
                   <Accordion type="single" collapsible className="w-full">
                     {filteredSummaries.map((summary) => {
-                      // Calculate allTransfersDone based on all details, not just filtered ones
-                      const allTransfersDone = summary.details.every(d => 
+                      const allTransfersDone = !summary.hasHiddenPending && summary.details.every(d =>
                         Object.keys(d.amountsBySource).every(source => d.transfer_statuses?.[source])
                       );
-                      
+
                       // Calculate userPendingAmount based on details matching the current property filter
                       const userPendingTotalAmount = summary.details.reduce((userAcc, detail) => {
                         let detailPendingAmount = 0;
@@ -473,7 +498,7 @@ const AdminTransferSummaryPage: React.FC = () => {
                                     {summary.first_name} {summary.last_name}
                                   </span>
                                 </div>
-                                <span className={cn("font-bold text-lg", userPendingTotalAmount === 0 ? "text-gray-400 line-through" : "text-green-600")}>
+                                <span className={cn("font-bold text-lg", userPendingTotalAmount === 0 ? "text-gray-400" : "text-green-600", userPendingTotalAmount === 0 && !summary.hasHiddenPending && "line-through")}>
                                   {userPendingTotalAmount.toFixed(2)}€
                                 </span>
                               </div>
@@ -504,19 +529,21 @@ const AdminTransferSummaryPage: React.FC = () => {
                                   <>Propriété : <span className="font-medium text-foreground">{getPropertyName(summary.krossbooking_property_id)}</span></>
                                 ) : null}
                               </div>
-                              <Button
-                                variant="secondary"
-                                size="sm"
-                                onClick={() => handleSendTransferDoneEmail(summary.user_id)}
-                                disabled={sendingEmailForUserId === summary.user_id}
-                              >
-                                {sendingEmailForUserId === summary.user_id ? (
-                                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                                ) : (
-                                  <Mail className="mr-2 h-4 w-4" />
-                                )}
-                                Notifier par email
-                              </Button>
+                              {!summary.hasHiddenPending && (
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  onClick={() => handleSendTransferDoneEmail(summary.user_id)}
+                                  disabled={sendingEmailForUserId === summary.user_id}
+                                >
+                                  {sendingEmailForUserId === summary.user_id ? (
+                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                  ) : (
+                                    <Mail className="mr-2 h-4 w-4" />
+                                  )}
+                                  Notifier par email
+                                </Button>
+                              )}
                             </div>
 
                             <Table>

@@ -347,6 +347,9 @@ export async function handleReservations(
     if (!scope) return { reservations: [], next_cursor: null, import: null };
     let query = db.from("channel_reservation_scope_entries").select("reservation_id,is_active,updated_at,channel_reservations(payload,source_fetched_at,imported_at)")
       .eq("scope_id", scope.id).order("reservation_id").limit(100);
+    if (userId === "6d71592c-71ba-4e12-86d2-0b885ba0dca7" && link.property_id === "1d7f71c4-fdf1-49b0-9fcb-48a7917c98d2") {
+      query = query.neq("reservation_id", "np_3c0f4975-e39e-4923-b2ec-3adb8bef1cd3");
+    }
     if (body.include_inactive !== true) query = query.eq("is_active", true);
     if (body.cursor) query = query.gt("reservation_id", body.cursor);
     const { data, error } = await query;

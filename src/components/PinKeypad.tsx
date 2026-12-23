@@ -36,7 +36,7 @@ export default function PinKeypad({ value, onChange, disabled = false, label }: 
         if (event.key === "Backspace") { event.preventDefault(); onChange(value.slice(0, -1)); }
         if (event.key === "Delete") { event.preventDefault(); onChange(""); }
       }}>
-      <p className="text-center text-sm font-normal text-slate-600">{label}</p>
+      <p className="text-center text-sm text-slate-500">{label}</p>
       <div className="mb-5 mt-3 flex justify-center gap-3" role="status" aria-label={`${value.length} chiffres saisis sur 4`}>
         {[0, 1, 2, 3].map(index => (
           <span key={index} aria-hidden="true" className={`flex h-10 w-10 items-center justify-center rounded-2xl border transition-all duration-200 motion-reduce:transition-none ${index < value.length ? "border-hk-600 bg-hk-600" : "border-hk-200 bg-white"}`}>

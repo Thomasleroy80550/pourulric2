@@ -220,7 +220,7 @@ export default function PwaSessionLock({ userId, children, sessionLoading = fals
       </form>}
       {phase === "error" && <Button className="w-full bg-[#255f85] font-normal" disabled={busy} onClick={retry}>Réessayer</Button>}
       {message && <p role="alert" className="rounded-xl bg-red-50 p-3 text-center text-sm text-red-700">{message}</p>}
-      {(phase === "unlock" || phase === "error") && <Button variant="ghost" className="h-auto w-full whitespace-normal text-sm font-normal text-slate-500" disabled={busy} onClick={reconnect}>Code oublié ? Me reconnecter à mon compte</Button>}
+      {(phase === "unlock" || phase === "error") && <Button variant="ghost" className="h-auto w-full whitespace-normal text-sm font-medium text-hk-600" disabled={busy} onClick={reconnect}>Code oublié ? Me reconnecter à mon compte</Button>}
       {(phase === "unlock" || phase === "error") && <p className="text-center text-xs text-slate-500">Une connexion internet est nécessaire pour vérifier votre code.</p>}
     </MobileAuthScreen>
   );

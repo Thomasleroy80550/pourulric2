@@ -25,8 +25,8 @@ export default function MobileAuthScreen({ title, children, overlay = false, com
               height={56}
               className={`mx-auto ${compact ? "mb-3 h-10" : "mb-6 h-14"} w-44 object-contain`}
             />
-            <p className="mb-1 text-xs font-medium uppercase tracking-wide text-hk-600">Espace propriétaire</p>
-            <h1 className="text-2xl font-bold text-hk-700">{title}</h1>
+            <p className="mb-1 text-sm text-slate-500">Espace propriétaire</p>
+            <h1 className="text-2xl font-bold text-slate-900">{title}</h1>
 
           </header>
           <div className={`${compact ? "space-y-3" : "space-y-5"} px-2`}>{children}</div>

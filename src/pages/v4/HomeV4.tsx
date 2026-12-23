@@ -62,15 +62,23 @@ const HomeV4: React.FC = () => {
 
   const guests = guestReservations(reservations);
   const monthGuests = guests.filter((r) => nightsInMonth(r, year, month) > 0);
+  const previousMonth = new Date(year, month - 1, 1);
+  let previousRevenue = 0;
   let yearRevenue = 0;
   let monthRevenue = 0;
   for (const reservation of guests) {
     const arrival = parseISO(reservation.check_in_date);
-    if (!isValid(arrival) || arrival.getFullYear() !== year) continue;
+    if (!isValid(arrival)) continue;
     const amount = amountOf(reservation);
+    if (arrival.getFullYear() === previousMonth.getFullYear() && arrival.getMonth() === previousMonth.getMonth()) previousRevenue += amount;
+    if (arrival.getFullYear() !== year) continue;
     yearRevenue += amount;
     if (arrival.getMonth() === month) monthRevenue += amount;
   }
+  const difference = monthRevenue - previousRevenue;
+  const trend = difference === 0 ? 'Stable' : `${difference > 0 ? '+' : '−'}${formatEuro(Math.abs(difference))}`;
+  const percentage = previousRevenue > 0 && difference !== 0
+    ? ` (${(difference / previousRevenue).toLocaleString('fr-FR', { style: 'percent', maximumFractionDigits: 1, signDisplay: 'always' })})` : '';
   const monthNights = monthGuests.reduce(
     (acc, r) => acc + nightsInMonth(r, year, month),
     0,
@@ -234,6 +242,12 @@ const HomeV4: React.FC = () => {
             <button type="button" aria-label="Masquer les montants" aria-pressed={masked} onClick={() => setMasked(!masked)} className="grid h-11 w-11 place-items-center rounded-full bg-white/10 text-white">{masked ? <EyeOff size={20}/> : <Eye size={20}/>}</button>
           </div>
           {isLoading ? <Skeleton className="my-3 h-10 w-32"/> : <p className="my-2 text-3xl font-bold text-white">{masked ? '••••' : formatEuro(monthRevenue)}</p>}
+          {!isLoading && !masked && (
+            <p className="mb-3 text-sm text-hk-100">
+              <strong className={difference > 0 ? 'text-emerald-200' : difference < 0 ? 'text-rose-200' : 'text-white'}>{trend}{percentage}</strong>
+              {' par rapport à '}{previousMonth.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })}
+            </p>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/10 px-3 py-2">
             <span className="text-sm text-hk-100">Total estimé {year}</span>
             {isLoading ? <Skeleton className="h-5 w-20" /> : <strong>{masked ? '••••' : formatEuro(yearRevenue)}</strong>}

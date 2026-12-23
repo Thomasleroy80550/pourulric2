@@ -114,7 +114,7 @@ const MoreV4: React.FC = () => {
     <V4Layout>
       <div className="space-y-4 px-4 pt-5">
         <h1 className="text-2xl font-bold text-slate-900">Plus</h1>
-        <HandoverPdfDownload />
+        <p className="!mt-1 text-sm text-slate-600">Mon espace propriétaire</p>
 
         {/* Profil */}
         <div className="flex items-center gap-3 rounded-2xl bg-white p-4 shadow-sm">
@@ -137,7 +137,8 @@ const MoreV4: React.FC = () => {
 
         {/* Sections */}
         {sections.map((items, i) => (
-          <div key={i} className="rounded-2xl bg-white shadow-sm">
+          <div key={i} className="rounded-2xl border border-hk-100 bg-white shadow-sm">
+            <h2 className="border-b border-slate-100 px-4 py-3 text-lg font-semibold">{i === 0 ? "Mes services Hello Keys" : "Mon compte"}</h2>
             {items.map((item) => {
               const Icon = item.icon;
               return (
@@ -146,7 +147,7 @@ const MoreV4: React.FC = () => {
                   to={item.to}
                   className="flex w-full items-center gap-3 border-b border-slate-100 px-4 py-3 text-left last:border-0"
                 >
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-50 text-slate-600">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-hk-50 text-hk-700">
                     <Icon size={18} />
                   </span>
                   <div className="flex-1">
@@ -165,6 +166,7 @@ const MoreV4: React.FC = () => {
         ))}
 
         {/* Notifications push */}
+        <HandoverPdfDownload />
         <PushSettingV4 />
 
         {/* Noter l'application */}

@@ -142,7 +142,7 @@ const CalendarV4: React.FC = () => {
 
   return (
     <V4Layout>
-      <div className="space-y-5 px-4 pt-5">
+      <div className="space-y-4 px-4 pt-5">
         <h1 className="text-2xl font-bold text-slate-900">Calendrier</h1>
 
         {/* Sélecteur de logement */}
@@ -157,7 +157,7 @@ const CalendarV4: React.FC = () => {
           <div className="flex items-center justify-between">
             <button
               onClick={() => setViewDate(new Date(year, month - 1, 1))}
-              className="rounded-full bg-slate-50 p-2 text-slate-600"
+              className="grid h-11 w-11 place-items-center rounded-full bg-hk-50 text-hk-700"
               aria-label="Mois précédent"
             >
               <ChevronLeft className="h-4 w-4" />
@@ -179,7 +179,7 @@ const CalendarV4: React.FC = () => {
             </div>
             <button
               onClick={() => setViewDate(new Date(year, month + 1, 1))}
-              className="rounded-full bg-slate-50 p-2 text-slate-600"
+              className="grid h-11 w-11 place-items-center rounded-full bg-hk-50 text-hk-700"
               aria-label="Mois suivant"
             >
               <ChevronRight className="h-4 w-4" />
@@ -194,7 +194,7 @@ const CalendarV4: React.FC = () => {
                 <p className="text-sm font-bold leading-tight text-slate-900">
                   {reservedNights}
                 </p>
-                <p className="text-[10px] text-slate-500">nuits réservées</p>
+                <p className="text-xs text-slate-600">nuits réservées</p>
               </div>
             </div>
             <div className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-2">
@@ -203,7 +203,7 @@ const CalendarV4: React.FC = () => {
                 <p className="text-sm font-bold leading-tight text-slate-900">
                   {occupancy} %
                 </p>
-                <p className="text-[10px] text-slate-500">d'occupation</p>
+                <p className="text-xs text-slate-600">d'occupation</p>
               </div>
             </div>
           </div>

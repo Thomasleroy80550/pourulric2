@@ -200,8 +200,9 @@ const HomeV4: React.FC = () => {
         {/* Header */}
         <div className="flex items-start justify-between">
           <div>
+            <img src="/logo.png" alt="Hello Keys" className="mb-3 h-8 max-w-32 object-contain object-left" />
             <h1 className="text-2xl font-bold text-slate-900">
-              Bonjour {profile?.first_name ?? ""} 👋
+              Bonjour {profile?.first_name ?? ""}
             </h1>
             <p className="mt-0.5 text-sm text-slate-500">
               Votre logement est entre de bonnes mains.
@@ -221,15 +222,16 @@ const HomeV4: React.FC = () => {
           </Link>
         </div>
 
-        <section aria-label="Synthèse financière mensuelle" className="rounded-2xl border border-slate-200 bg-white p-4 tabular-nums">
+        {rooms.length > 0 && <Link to="/v4/logements" className="flex items-center gap-3 rounded-2xl border border-hk-100 bg-white p-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-hk-50 text-hk-700"><Building2 size={20}/></span><span className="min-w-0 flex-1"><span className="block text-xs text-slate-600">Mon patrimoine</span><strong className="block truncate text-sm">{rooms.length === 1 ? rooms[0].room_name : rooms.length + ' logements'}</strong></span><ChevronRight size={18} className="text-hk-600"/></Link>}
+        <section aria-label="Synthèse financière mensuelle" className="rounded-2xl bg-hk-700 text-white p-4 tabular-nums">
           <div className="flex items-center justify-between gap-3">
-            <div><p className="text-xs font-medium uppercase tracking-wide text-hk-700">{monthShort}</p><h2 className="text-lg font-semibold text-slate-900">Revenus estimés</h2></div>
-            <button type="button" aria-label="Masquer le montant" aria-pressed={masked} onClick={() => setMasked(!masked)} className="grid h-11 w-11 place-items-center rounded-full bg-slate-50 text-slate-700">{masked ? <EyeOff size={20}/> : <Eye size={20}/>}</button>
+            <div><p className="text-xs font-medium uppercase tracking-wide text-hk-100">{monthShort}</p><h2 className="text-lg font-semibold text-white">Revenus estimés</h2></div>
+            <button type="button" aria-label="Masquer le montant" aria-pressed={masked} onClick={() => setMasked(!masked)} className="grid h-11 w-11 place-items-center rounded-full bg-white/10 text-white">{masked ? <EyeOff size={20}/> : <Eye size={20}/>}</button>
           </div>
-          {isLoading ? <Skeleton className="my-3 h-10 w-32"/> : <p className="my-2 text-3xl font-bold text-slate-900">{masked ? '••••' : formatEuro(monthRevenue)}</p>}
-          <div className="mt-3 grid grid-cols-2 gap-3 border-t border-slate-200 pt-3">
-            <div><p className="text-xs text-slate-600">Occupation</p>{isLoading ? <Skeleton className="mt-1 h-5 w-12"/> : <strong>{occupancy} %</strong>}</div>
-            <div><p className="text-xs text-slate-600">Nuits réservées</p>{isLoading ? <Skeleton className="mt-1 h-5 w-12"/> : <strong>{monthNights}</strong>}</div>
+          {isLoading ? <Skeleton className="my-3 h-10 w-32"/> : <p className="my-2 text-3xl font-bold text-white">{masked ? '••••' : formatEuro(monthRevenue)}</p>}
+          <div className="mt-3 grid grid-cols-2 gap-3 border-t border-white/25 pt-3">
+            <div><p className="text-xs text-hk-100">Occupation</p>{isLoading ? <Skeleton className="mt-1 h-5 w-12"/> : <strong>{occupancy} %</strong>}</div>
+            <div><p className="text-xs text-hk-100">Nuits réservées</p>{isLoading ? <Skeleton className="mt-1 h-5 w-12"/> : <strong>{monthNights}</strong>}</div>
           </div>
         </section>
         <nav aria-label="Actions rapides" className="grid grid-cols-3 gap-2">
@@ -278,7 +280,7 @@ const HomeV4: React.FC = () => {
           )
         )}
 
-        {/* Dernières actualités */}
+        {/* La vie de votre logement */}
         {news.length > 0 && (
           <div>
             <h2 className="px-1 font-semibold text-slate-900">

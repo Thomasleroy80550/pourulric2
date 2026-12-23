@@ -33,16 +33,7 @@ export default function BookingsV4() {
   return (
     <V4Layout>
       <div className="space-y-4 px-4 pt-5">
-        <header className="relative isolate overflow-hidden rounded-[1.65rem] bg-gradient-to-br from-slate-950 via-hk-700 to-hk-500 px-5 py-6 text-white shadow-lg shadow-hk-700/15">
-          <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-16 h-44 w-44 rounded-full border border-white/20 shadow-[0_0_0_18px_rgba(255,255,255,0.07),0_0_0_36px_rgba(255,255,255,0.04)]" />
-          <div className="relative">
-            <p className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-2.5 py-1 text-xs font-semibold text-hk-50">
-              <CalendarDays aria-hidden="true" className="h-3.5 w-3.5" /> Vos séjours
-            </p>
-            <h1 className="mt-3 text-[1.75rem] font-semibold leading-tight tracking-tight">Réservations</h1>
-            <p className="mt-1 text-sm text-hk-100">Vos arrivées, mois par mois.</p>
-          </div>
-        </header>
+        <header><h1 className="text-2xl font-bold text-slate-900">Réservations</h1><p className="text-sm text-slate-600">Vos arrivées, mois par mois.</p></header>
 
         <Tabs value={tab} onValueChange={(value) => setTab(value as BookingTab)}>
           <TabsList aria-label="Période des séjours" className="grid h-auto w-full grid-cols-2 rounded-2xl border border-slate-200/70 bg-white/75 p-1 shadow-sm">
@@ -71,6 +62,7 @@ export default function BookingsV4() {
                     <div className="rounded-2xl border border-slate-200/70 bg-white px-4 py-7 text-center shadow-sm">
                       <CalendarDays aria-hidden="true" className="mx-auto mb-2 h-9 w-9 rounded-xl bg-hk-50 p-2 text-hk-600" />
                       <p className="text-sm font-semibold text-slate-900">Aucune réservation {tab === 'upcoming' ? 'à venir' : 'passée'}</p>
+                      <Link to="/v4/calendrier" className="mt-3 inline-flex min-h-11 items-center rounded-xl bg-hk-50 px-4 text-sm font-semibold text-hk-700">Voir le calendrier</Link>
                     </div>
                   ) : (
                     months.map(({ month, arrivals }) => {

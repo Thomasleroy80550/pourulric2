@@ -125,20 +125,20 @@ const FinancesV4: React.FC = () => {
                 </Select>
 
                 {/* Revenus du mois */}
-                <div className="rounded-2xl bg-white p-4 shadow-sm">
+                <div className="rounded-2xl bg-hk-700 p-4 text-white tabular-nums">
                   <div className="flex items-end justify-between">
                     <div>
-                      <p className="text-sm text-slate-500">
+                      <p className="text-sm text-hk-100">
                         Revenus ce mois-ci
                       </p>
-                      <p className="mt-1 text-3xl font-bold text-slate-900">
+                      <p className="mt-1 text-3xl font-bold text-white">
                         {formatEuro(net)}
                       </p>
                       {trend && (
                         <p
                           className={cn(
                             "mt-2 flex items-center gap-1 text-sm font-semibold",
-                            trend.pct >= 0 ? "text-emerald-600" : "text-rose-500"
+                            trend.pct >= 0 ? "text-emerald-200" : "text-rose-200"
                           )}
                         >
                           {trend.pct >= 0 ? (
@@ -148,7 +148,7 @@ const FinancesV4: React.FC = () => {
                           )}
                           {trend.pct >= 0 ? "+" : ""}
                           {trend.pct} %
-                          <span className="font-normal text-slate-400">
+                          <span className="font-normal text-hk-100">
                             {trend.label}
                           </span>
                         </p>
@@ -160,7 +160,7 @@ const FinancesV4: React.FC = () => {
                           key={i}
                           className={cn(
                             "w-2 rounded-sm",
-                            i === bars.length - 1 ? "bg-hk-600" : "bg-hk-200"
+                            i === bars.length - 1 ? "bg-white" : "bg-hk-200"
                           )}
                           style={{ height: `${8 + (v / maxBar) * 40}px` }}
                         />
@@ -168,26 +168,26 @@ const FinancesV4: React.FC = () => {
                     </div>
                   </div>
 
-                  <div className="mt-4 space-y-2 border-t border-slate-100 pt-3 text-sm">
+                  <div className="mt-4 space-y-2 border-t border-white/25 pt-3 text-sm">
                     <div className="flex justify-between">
-                      <span className="text-slate-500">
+                      <span className="text-hk-100">
                         Chiffre d'affaires (logement)
                       </span>
-                      <span className="font-semibold text-slate-900">
+                      <span className="font-semibold text-white">
                         {formatEuro(ca)}
                       </span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-slate-500">Frais & commission</span>
-                      <span className="font-semibold text-slate-900">
+                      <span className="text-hk-100">Frais & commission</span>
+                      <span className="font-semibold text-white">
                         - {formatEuro(commission)}
                       </span>
                     </div>
-                    <div className="flex justify-between rounded-xl bg-hk-50 px-3 py-2">
-                      <span className="font-semibold text-slate-900">
+                    <div className="flex justify-between rounded-xl bg-white/10 px-3 py-2">
+                      <span className="font-semibold text-white">
                         Revenus pour vous
                       </span>
-                      <span className="font-bold text-hk-700">
+                      <span className="font-bold text-white">
                         {formatEuro(net)}
                       </span>
                     </div>
@@ -195,7 +195,7 @@ const FinancesV4: React.FC = () => {
 
                   <Link
                     to={`/v4/finances/mois/${encodeURIComponent(current.period)}`}
-                    className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-hk-200 py-2.5 text-sm font-semibold text-hk-600"
+                    className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-hk-200 py-2.5 text-sm font-semibold text-white"
                   >
                     Voir le détail
                     <ArrowRight className="h-4 w-4" />

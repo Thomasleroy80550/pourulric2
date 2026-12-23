@@ -62,12 +62,15 @@ const HomeV4: React.FC = () => {
 
   const guests = guestReservations(reservations);
   const monthGuests = guests.filter((r) => nightsInMonth(r, year, month) > 0);
-  const monthRevenue = guests
-    .filter((r) => {
-      const d = parseISO(r.check_in_date);
-      return isValid(d) && d.getFullYear() === year && d.getMonth() === month;
-    })
-    .reduce((acc, r) => acc + amountOf(r), 0);
+  let yearRevenue = 0;
+  let monthRevenue = 0;
+  for (const reservation of guests) {
+    const arrival = parseISO(reservation.check_in_date);
+    if (!isValid(arrival) || arrival.getFullYear() !== year) continue;
+    const amount = amountOf(reservation);
+    yearRevenue += amount;
+    if (arrival.getMonth() === month) monthRevenue += amount;
+  }
   const monthNights = monthGuests.reduce(
     (acc, r) => acc + nightsInMonth(r, year, month),
     0,
@@ -225,12 +228,16 @@ const HomeV4: React.FC = () => {
 
         {rooms.length === 1 && <SingleRoomCard room={rooms[0]} />}
         {rooms.length > 1 && <Link to="/v4/logements" className="flex items-center gap-3 rounded-2xl border border-hk-100 bg-white p-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-hk-50 text-hk-700"><Building2 size={20}/></span><span className="min-w-0 flex-1"><span className="block text-xs text-slate-600">Mon patrimoine</span><strong className="block truncate text-sm">{rooms.length} logements</strong></span><ChevronRight size={18} className="text-hk-600"/></Link>}
-        <section aria-label="Synthèse financière mensuelle" className="rounded-2xl bg-hk-700 text-white p-4 tabular-nums">
+        <section aria-label="Synthèse financière du mois et de l’année" className="rounded-2xl bg-hk-700 text-white p-4 tabular-nums">
           <div className="flex items-center justify-between gap-3">
             <div><p className="text-xs font-medium uppercase tracking-wide text-hk-100">{monthShort}</p><h2 className="text-lg font-semibold text-white">Revenus estimés</h2></div>
-            <button type="button" aria-label="Masquer le montant" aria-pressed={masked} onClick={() => setMasked(!masked)} className="grid h-11 w-11 place-items-center rounded-full bg-white/10 text-white">{masked ? <EyeOff size={20}/> : <Eye size={20}/>}</button>
+            <button type="button" aria-label="Masquer les montants" aria-pressed={masked} onClick={() => setMasked(!masked)} className="grid h-11 w-11 place-items-center rounded-full bg-white/10 text-white">{masked ? <EyeOff size={20}/> : <Eye size={20}/>}</button>
           </div>
           {isLoading ? <Skeleton className="my-3 h-10 w-32"/> : <p className="my-2 text-3xl font-bold text-white">{masked ? '••••' : formatEuro(monthRevenue)}</p>}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/10 px-3 py-2">
+            <span className="text-sm text-hk-100">Total estimé {year}</span>
+            {isLoading ? <Skeleton className="h-5 w-20" /> : <strong>{masked ? '••••' : formatEuro(yearRevenue)}</strong>}
+          </div>
           <div className="mt-3 grid grid-cols-2 gap-3 border-t border-white/25 pt-3">
             <div><p className="text-xs text-hk-100">Occupation</p>{isLoading ? <Skeleton className="mt-1 h-5 w-12"/> : <strong>{occupancy} %</strong>}</div>
             <div><p className="text-xs text-hk-100">Nuits réservées</p>{isLoading ? <Skeleton className="mt-1 h-5 w-12"/> : <strong>{monthNights}</strong>}</div>

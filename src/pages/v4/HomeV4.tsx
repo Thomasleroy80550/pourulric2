@@ -20,6 +20,7 @@ import {
 import { fr } from "date-fns/locale";
 import V4Layout from "./V4Layout";
 import { RateAppPromptV4 } from "./RateAppV4";
+import SingleRoomCard from "@/components/SingleRoomCard";
 import { GuestAvatar } from "./V4Thumb";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useSession } from "@/components/SessionContextProvider";
@@ -222,7 +223,8 @@ const HomeV4: React.FC = () => {
           </Link>
         </div>
 
-        {rooms.length > 0 && <Link to="/v4/logements" className="flex items-center gap-3 rounded-2xl border border-hk-100 bg-white p-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-hk-50 text-hk-700"><Building2 size={20}/></span><span className="min-w-0 flex-1"><span className="block text-xs text-slate-600">Mon patrimoine</span><strong className="block truncate text-sm">{rooms.length === 1 ? rooms[0].room_name : rooms.length + ' logements'}</strong></span><ChevronRight size={18} className="text-hk-600"/></Link>}
+        {rooms.length === 1 && <SingleRoomCard room={rooms[0]} />}
+        {rooms.length > 1 && <Link to="/v4/logements" className="flex items-center gap-3 rounded-2xl border border-hk-100 bg-white p-3"><span className="grid h-10 w-10 place-items-center rounded-xl bg-hk-50 text-hk-700"><Building2 size={20}/></span><span className="min-w-0 flex-1"><span className="block text-xs text-slate-600">Mon patrimoine</span><strong className="block truncate text-sm">{rooms.length} logements</strong></span><ChevronRight size={18} className="text-hk-600"/></Link>}
         <section aria-label="Synthèse financière mensuelle" className="rounded-2xl bg-hk-700 text-white p-4 tabular-nums">
           <div className="flex items-center justify-between gap-3">
             <div><p className="text-xs font-medium uppercase tracking-wide text-hk-100">{monthShort}</p><h2 className="text-lg font-semibold text-white">Revenus estimés</h2></div>

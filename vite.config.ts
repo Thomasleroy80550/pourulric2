@@ -1,3 +1,4 @@
+import { christmasIcon } from './src/build/christmas-icon';
 import path from "path"
 import fs from "fs"
 import react from "@vitejs/plugin-react-swc"
@@ -15,7 +16,9 @@ function extractPwaIconFromFavicon() {
     if (offset >= 0) {
       const out = path.resolve(__dirname, "public/icons/pwa-icon.png");
       fs.mkdirSync(path.dirname(out), { recursive: true });
-      fs.writeFileSync(out, ico.subarray(offset));
+      const original = ico.subarray(offset);
+      fs.writeFileSync(out, original);
+      fs.writeFileSync(path.join(path.dirname(out), "pwa-noel.png"), christmasIcon(original));
     }
   } catch (e) {
     console.warn("Could not extract PWA icon from favicon.ico", e);
@@ -29,7 +32,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'prompt',
-      includeAssets: ['favicon.ico', 'logo.png', 'icons/pwa-icon.png'],
+      includeAssets: ['favicon.ico', 'logo.png', 'icons/pwa-icon.png', 'icons/pwa-noel.png'],
       manifest: {
         name: 'Portail propriétaire Hello Keys',
         short_name: 'Hello Keys',
@@ -42,13 +45,13 @@ export default defineConfig({
         theme_color: '#255f85',
         icons: [
           {
-            src: '/icons/pwa-icon.png',
+            src: '/icons/pwa-noel.png',
             sizes: '256x256',
             type: 'image/png',
             purpose: 'any',
           },
           {
-            src: '/icons/pwa-icon.png',
+            src: '/icons/pwa-noel.png',
             sizes: '256x256',
             type: 'image/png',
             purpose: 'maskable',

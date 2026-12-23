@@ -213,7 +213,7 @@ const HomeV4: React.FC = () => {
         <div className="flex items-start justify-between">
           <div>
             <div className="mb-3 flex items-center gap-3">
-              <img src="/icons/pwa-noel.png" alt="Icône de Noël de la PWA" width={56} height={56} className="rounded-xl" />
+              <img src="/icons/noel-180.png" alt="Icône de Noël de la PWA" width={56} height={56} className="rounded-xl" />
               <img src="/logo.png" alt="Hello Keys" className="h-8 max-w-32 object-contain object-left" />
             </div>
             <h1 className="text-2xl font-bold text-slate-900">

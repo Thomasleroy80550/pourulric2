@@ -6,25 +6,11 @@ import { defineConfig } from "vite"
 import dyadComponentTagger from '@dyad-sh/react-vite-component-tagger';
 import { VitePWA } from 'vite-plugin-pwa';
 
-// Génère l'icône PWA à partir du favicon (le .ico contient un PNG 256x256 embarqué),
-// pour que l'icône de l'app installée soit identique au favicon du site.
-function extractPwaIconFromFavicon() {
-  try {
-    const ico = fs.readFileSync(path.resolve(__dirname, "public/favicon.ico"));
-    const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
-    const offset = ico.indexOf(pngSignature);
-    if (offset >= 0) {
-      const out = path.resolve(__dirname, "public/icons/pwa-icon.png");
-      fs.mkdirSync(path.dirname(out), { recursive: true });
-      const original = ico.subarray(offset);
-      fs.writeFileSync(out, original);
-      fs.writeFileSync(path.join(path.dirname(out), "pwa-noel.png"), christmasIcon(original));
-    }
-  } catch (e) {
-    console.warn("Could not extract PWA icon from favicon.ico", e);
-  }
+const iconDirectory = path.resolve(__dirname, 'public/icons');
+const artwork = fs.readFileSync(path.join(iconDirectory, 'hello-keys-noel.png'));
+for (const size of [180, 192, 512]) {
+  fs.writeFileSync(path.join(iconDirectory, 'noel-' + size + '.png'), christmasIcon(artwork, size));
 }
-extractPwaIconFromFavicon();
 
 export default defineConfig({
   plugins: [
@@ -32,7 +18,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'prompt',
-      includeAssets: ['favicon.ico', 'logo.png', 'icons/pwa-icon.png', 'icons/pwa-noel.png'],
+      includeAssets: ['favicon.ico', 'logo.png', 'icons/pwa-icon.png', 'icons/noel-180.png'],
       manifest: {
         name: 'Portail propriétaire Hello Keys',
         short_name: 'Hello Keys',
@@ -45,16 +31,16 @@ export default defineConfig({
         theme_color: '#255f85',
         icons: [
           {
-            src: '/icons/pwa-noel.png',
-            sizes: '256x256',
+            src: '/icons/noel-192.png',
+            sizes: '192x192',
             type: 'image/png',
             purpose: 'any',
           },
           {
-            src: '/icons/pwa-noel.png',
-            sizes: '256x256',
+            src: '/icons/noel-512.png',
+            sizes: '512x512',
             type: 'image/png',
-            purpose: 'maskable',
+            purpose: 'any maskable',
           },
         ],
       },

@@ -243,8 +243,11 @@
     @apply border-border;
   }
 
-  body {
+  body, .owner-pwa-type {
     font-family: 'Inter', sans-serif;
+  }
+
+  body {
     --music-glow: none; /* Variable pour l'effet de musique */
   }
 

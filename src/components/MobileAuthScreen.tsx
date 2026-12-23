@@ -31,7 +31,7 @@ export default function MobileAuthScreen({ title, children, overlay = false, com
   }, [compact]);
 
   return (
-    <main className={`${compact ? "fixed inset-x-0 top-0 h-dvh overflow-hidden px-4" : `${overlay ? "fixed inset-0 overflow-y-auto " : ""}min-h-dvh px-6 py-8`} ${overlay ? "z-[10000]" : ""} bg-hk-50 font-normal tracking-normal`}
+    <main className={`${compact ? "fixed inset-x-0 top-0 h-dvh overflow-hidden px-4" : `${overlay ? "fixed inset-0 overflow-y-auto " : ""}min-h-dvh px-6 py-8`} ${overlay ? "z-[10000]" : ""} owner-pwa-type bg-hk-50`}
       style={compact ? { paddingTop: "max(12px, env(safe-area-inset-top))", paddingBottom: "max(12px, env(safe-area-inset-bottom))" } : undefined}>
       <div ref={frameRef} className={compact ? "flex h-full items-center justify-center" : "mx-auto flex min-h-[calc(100dvh-4rem)] w-full max-w-sm flex-col justify-center"}>
         <div ref={contentRef} className="w-full max-w-sm shrink-0 rounded-3xl border border-hk-100 bg-white p-4 shadow-sm sm:p-6" style={compact ? { transform: `scale(${scale})`, transformOrigin: "center" } : undefined}>
@@ -44,8 +44,8 @@ export default function MobileAuthScreen({ title, children, overlay = false, com
               height={56}
               className={`mx-auto ${compact ? "mb-3 h-10" : "mb-6 h-14"} w-44 object-contain`}
             />
-            <p className="mb-1 text-xs font-semibold uppercase tracking-widest text-hk-600">Espace propriétaire</p>
-            <h1 className="text-2xl font-semibold tracking-tight text-hk-700">{title}</h1>
+            <p className="mb-1 text-xs font-medium uppercase tracking-wide text-hk-600">Espace propriétaire</p>
+            <h1 className="text-2xl font-bold text-hk-700">{title}</h1>
 
           </header>
           <div className={`${compact ? "space-y-3" : "space-y-5"} px-2`}>{children}</div>

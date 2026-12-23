@@ -108,7 +108,7 @@ const V4Layout: React.FC<{ children: React.ReactNode; hideNav?: boolean }> = ({
   const progress = Math.min(1, pull / PULL_THRESHOLD);
 
   return (
-    <div className="h-screen [height:100dvh] overflow-hidden bg-[#ecf3f7]">
+    <div className="owner-pwa-type h-screen [height:100dvh] overflow-hidden bg-[#ecf3f7]">
       <div className="mx-auto flex h-full w-full max-w-md flex-col bg-[#ecf3f7]">
         <main
           ref={scrollRef}

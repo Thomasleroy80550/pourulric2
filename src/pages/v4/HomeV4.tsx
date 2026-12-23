@@ -1,7 +1,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import {
-  Bell,
+  Bell, Eye, EyeOff, Building2, CalendarDays, Wallet,
   ChevronRight,
   Star,
   CalendarCheck,
@@ -39,7 +39,14 @@ import {
   formatRangeShort,
 } from "./v4-data";
 
+const shortcuts = [
+  { to: '/v4/calendrier', label: 'Calendrier', icon: CalendarDays },
+  { to: '/v4/finances', label: 'Mes finances', icon: Wallet },
+  { to: '/v4/contact', label: 'Mon agence', icon: Building2 },
+];
+
 const HomeV4: React.FC = () => {
+  const [masked, setMasked] = React.useState(false);
   const { profile } = useSession();
   const { reservations, rooms, isLoading } = useV4Reservations();
   const { data: reviews } = useV4Reviews();
@@ -202,7 +209,8 @@ const HomeV4: React.FC = () => {
           </div>
           <Link
             to="/v4/notifications"
-            className="relative rounded-full bg-white p-2.5 text-slate-600 shadow-sm"
+            aria-label={`Notifications : ${unreadCount} non lues`}
+            className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white text-slate-600 shadow-sm"
           >
             <Bell className="h-5 w-5" />
             {unreadCount > 0 && (
@@ -213,39 +221,23 @@ const HomeV4: React.FC = () => {
           </Link>
         </div>
 
+        <section aria-label="Synthèse financière mensuelle" className="rounded-2xl border border-slate-200 bg-white p-4 tabular-nums">
+          <div className="flex items-center justify-between gap-3">
+            <div><p className="text-xs font-medium uppercase tracking-wide text-hk-700">{monthShort}</p><h2 className="text-lg font-semibold text-slate-900">Revenus estimés</h2></div>
+            <button type="button" aria-label="Masquer le montant" aria-pressed={masked} onClick={() => setMasked(!masked)} className="grid h-11 w-11 place-items-center rounded-full bg-slate-50 text-slate-700">{masked ? <EyeOff size={20}/> : <Eye size={20}/>}</button>
+          </div>
+          {isLoading ? <Skeleton className="my-3 h-10 w-32"/> : <p className="my-2 text-3xl font-bold text-slate-900">{masked ? '••••' : formatEuro(monthRevenue)}</p>}
+          <div className="mt-3 grid grid-cols-2 gap-3 border-t border-slate-200 pt-3">
+            <div><p className="text-xs text-slate-600">Occupation</p>{isLoading ? <Skeleton className="mt-1 h-5 w-12"/> : <strong>{occupancy} %</strong>}</div>
+            <div><p className="text-xs text-slate-600">Nuits réservées</p>{isLoading ? <Skeleton className="mt-1 h-5 w-12"/> : <strong>{monthNights}</strong>}</div>
+          </div>
+        </section>
+        <nav aria-label="Actions rapides" className="grid grid-cols-3 gap-2">
+          {shortcuts.map(({to,label,icon: Icon}) => <Link key={to} to={to} className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-1 py-3 text-center text-xs font-semibold text-slate-800"><Icon size={20} className="text-hk-600"/>{label}</Link>)}
+        </nav>
         <Season2027Banner />
         <WinterPwaOverview rooms={rooms} />
-
-        {/* Statut du jour (uniquement si activité aujourd'hui) */}
         {!isLoading && status && <StatusCard status={status} />}
-
-        {/* KPIs du mois */}
-        <div className="rounded-2xl bg-white p-4 shadow-sm">
-          <div className="flex items-center justify-between">
-            <p className="font-semibold text-slate-900">Ce mois-ci</p>
-            <p className="text-sm text-slate-400 capitalize">{monthShort}</p>
-          </div>
-          {isLoading ? (
-            <Skeleton className="mt-3 h-12 w-full" />
-          ) : (
-            <div className="mt-3 grid grid-cols-3 divide-x divide-slate-100">
-              <div className="pr-2">
-                <p className="text-lg font-bold text-slate-900">
-                  {formatEuro(monthRevenue)}
-                </p>
-                <p className="text-xs text-slate-500">Revenus estimés</p>
-              </div>
-              <div className="px-3">
-                <p className="text-lg font-bold text-slate-900">{occupancy} %</p>
-                <p className="text-xs text-slate-500">Occupation</p>
-              </div>
-              <div className="pl-3">
-                <p className="text-lg font-bold text-slate-900">{monthNights}</p>
-                <p className="text-xs text-slate-500">Nuits réservées</p>
-              </div>
-            </div>
-          )}
-        </div>
 
         {/* Prochaine réservation */}
         {next ? (

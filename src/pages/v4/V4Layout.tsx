@@ -132,7 +132,7 @@ const V4Layout: React.FC<{ children: React.ReactNode; hideNav?: boolean }> = ({
               }}
             >
               <RefreshCw
-                className={cn("h-4 w-4 text-hk-600", refreshing && "animate-spin")}
+                className={cn("h-4 w-4 text-hk-600", refreshing && "motion-safe:animate-spin")}
               />
             </div>
           </div>
@@ -141,7 +141,7 @@ const V4Layout: React.FC<{ children: React.ReactNode; hideNav?: boolean }> = ({
         </main>
 
         {!hideNav && (
-          <nav className="shrink-0 border-t border-slate-200 bg-white/95 backdrop-blur">
+          <nav aria-label="Navigation propriétaire" className="shrink-0 border-t border-slate-200 bg-white/95 backdrop-blur">
             <div className="grid grid-cols-5 px-1 pb-[calc(env(safe-area-inset-bottom)+10px)] pt-2">
               {tabs.map((tab) => {
                 const active = isActive(tab.to);
@@ -150,20 +150,21 @@ const V4Layout: React.FC<{ children: React.ReactNode; hideNav?: boolean }> = ({
                   <Link
                     key={tab.to}
                     to={tab.to}
-                    className="flex flex-col items-center gap-0.5"
+                    aria-current={active ? "page" : undefined}
+                    className="flex min-h-11 min-w-0 flex-col items-center justify-center gap-0.5 rounded-xl focus-visible:outline-hk-600 motion-safe:transition-transform active:scale-95"
                   >
                     <span
                       className={cn(
                         "rounded-xl px-3 py-1",
-                        active ? "bg-hk-50 text-hk-600" : "text-slate-400"
+                        active ? "bg-hk-50 text-hk-600" : "text-slate-600"
                       )}
                     >
                       <Icon className="h-5 w-5" strokeWidth={active ? 2.4 : 2} />
                     </span>
                     <span
                       className={cn(
-                        "text-[10px] font-medium",
-                        active ? "text-hk-600" : "text-slate-400"
+                        "text-[11px] font-medium",
+                        active ? "text-hk-600" : "text-slate-600"
                       )}
                     >
                       {tab.label}

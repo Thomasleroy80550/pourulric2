@@ -235,8 +235,11 @@ const HomeV4: React.FC = () => {
         <nav aria-label="Actions rapides" className="grid grid-cols-3 gap-2">
           {shortcuts.map(({to,label,icon: Icon}) => <Link key={to} to={to} className="flex flex-col items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white px-1 py-3 text-center text-xs font-semibold text-slate-800"><Icon size={20} className="text-hk-600"/>{label}</Link>)}
         </nav>
-        <Season2027Banner />
-        <WinterPwaOverview rooms={rooms} />
+        <section aria-labelledby="owner-actions-heading" className="space-y-3">
+          <h2 id="owner-actions-heading" className="text-lg font-semibold text-slate-900">À traiter</h2>
+          <Season2027Banner />
+          <WinterPwaOverview rooms={rooms} />
+        </section>
         {!isLoading && status && <StatusCard status={status} />}
 
         {/* Prochaine réservation */}

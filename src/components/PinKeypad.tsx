@@ -20,7 +20,7 @@ const digits = [
   { digit: "9", letters: "WXYZ" },
 ];
 
-const digitClassName = "group relative aspect-square h-auto w-full flex-col gap-0 rounded-full border border-white bg-gradient-to-b from-white to-[#fafbf9] p-0 font-normal text-[#173f47] shadow-[0_5px_16px_-6px_rgba(23,63,71,0.16),inset_0_1px_0_rgba(255,255,255,1)] transition-all duration-200 hover:border-[#255f85]/15 hover:bg-[#edf4f4] hover:shadow-[0_7px_20px_-6px_rgba(23,63,71,0.24)] active:scale-[0.92] active:border-[#255f85] active:from-[#255f85] active:to-[#19435f] active:text-white disabled:opacity-70 motion-reduce:transition-none";
+const digitClassName = "group h-14 w-full touch-manipulation flex-col gap-0 rounded-2xl border border-hk-100 bg-hk-50 p-0 text-hk-700 tabular-nums hover:bg-hk-100 hover:text-hk-700 focus-visible:ring-hk-600 active:bg-hk-700 active:text-white motion-safe:transition-colors motion-safe:duration-150";
 
 export default function PinKeypad({ value, onChange, disabled = false, label }: PinKeypadProps) {
   const addDigit = (digit: string) => {
@@ -29,7 +29,7 @@ export default function PinKeypad({ value, onChange, disabled = false, label }: 
 
   return (
     <div role="group" aria-label={label} tabIndex={disabled ? -1 : 0}
-      className="rounded-3xl outline-none focus-visible:ring-2 focus-visible:ring-[#255f85] focus-visible:ring-offset-4"
+      className="rounded-3xl outline-none focus-visible:ring-2 focus-visible:ring-hk-600 focus-visible:ring-offset-4"
       onKeyDown={event => {
         if (disabled || event.ctrlKey || event.metaKey || event.altKey) return;
         if (/^\d$/.test(event.key)) { event.preventDefault(); addDigit(event.key); }
@@ -37,27 +37,27 @@ export default function PinKeypad({ value, onChange, disabled = false, label }: 
         if (event.key === "Delete") { event.preventDefault(); onChange(""); }
       }}>
       <p className="text-center text-sm font-normal text-slate-600">{label}</p>
-      <div className="mb-8 mt-5 flex justify-center gap-3" role="status" aria-label={`${value.length} chiffres saisis sur 4`}>
+      <div className="mb-5 mt-3 flex justify-center gap-3" role="status" aria-label={`${value.length} chiffres saisis sur 4`}>
         {[0, 1, 2, 3].map(index => (
-          <span key={index} aria-hidden="true" className={`flex h-12 w-12 items-center justify-center rounded-2xl border transition-all duration-200 motion-reduce:transition-none ${index < value.length ? "border-[#255f85]/20 bg-[#255f85]/[0.06] shadow-[0_2px_8px_rgba(37,95,133,0.05)]" : "border-[#dfe6e4] bg-white/40"}`}>
-            <span className={`rounded-full transition-all duration-200 motion-reduce:transition-none ${index < value.length ? "h-2.5 w-2.5 scale-100 bg-[#255f85]" : "h-1.5 w-1.5 scale-75 bg-[#c9d5d4]"}`} />
+          <span key={index} aria-hidden="true" className={`flex h-10 w-10 items-center justify-center rounded-2xl border transition-all duration-200 motion-reduce:transition-none ${index < value.length ? "border-hk-600 bg-hk-600" : "border-hk-200 bg-white"}`}>
+            <span className={`rounded-full transition-all duration-200 motion-reduce:transition-none ${index < value.length ? "h-2.5 w-2.5 scale-100 bg-white" : "h-1.5 w-1.5 scale-75 bg-hk-200"}`} />
           </span>
         ))}
       </div>
-      <div className="mx-auto grid w-full max-w-[292px] grid-cols-3 gap-x-5 gap-y-3">
+      <div className="mx-auto grid w-full max-w-[292px] grid-cols-3 gap-2">
         {digits.map(({ digit, letters }) => (
           <Button key={digit} type="button" variant="ghost" disabled={disabled || value.length === 4}
             onClick={() => addDigit(digit)} aria-label={`Chiffre ${digit}`} className={digitClassName}>
-            <span className="text-3xl font-normal leading-normal">{digit}</span>
-            <span aria-hidden="true" className="mt-1 h-3 text-[9px] font-normal text-[#91a3a5] group-active:text-white/70">{letters}</span>
+            <span className="text-2xl font-semibold leading-none">{digit}</span>
+            <span aria-hidden="true" className="mt-1 h-3 text-[9px] font-normal text-slate-600 group-active:text-white/70">{letters}</span>
           </Button>
         ))}
         <Button type="button" variant="ghost" disabled={disabled || !value.length} onClick={() => onChange("")}
-          className="aspect-square h-auto w-full rounded-full p-0 text-[#8a9b9e] transition-all hover:bg-white/70 hover:text-[#255f85] active:scale-90" aria-label="Effacer tout le code"><RotateCcw className="h-5 w-5" strokeWidth={1.5} /></Button>
+          className="h-14 w-full rounded-2xl p-0 text-hk-600 transition-all hover:bg-white/70 hover:text-hk-700 active:scale-90" aria-label="Effacer tout le code"><RotateCcw className="h-5 w-5" strokeWidth={1.5} /></Button>
         <Button type="button" variant="ghost" disabled={disabled || value.length === 4} onClick={() => addDigit("0")}
-          className={digitClassName} aria-label="Chiffre 0"><span className="text-3xl font-normal leading-normal">0</span><span aria-hidden="true" className="mt-1 h-3 text-[9px] text-[#91a3a5] group-active:text-white/70">+</span></Button>
+          className={digitClassName} aria-label="Chiffre 0"><span className="text-2xl font-semibold leading-none">0</span><span aria-hidden="true" className="mt-1 h-3 text-[9px] text-slate-600 group-active:text-white/70">+</span></Button>
         <Button type="button" variant="ghost" disabled={disabled || !value.length} onClick={() => onChange(value.slice(0, -1))}
-          className="aspect-square h-auto w-full rounded-full p-0 text-[#8a9b9e] transition-all hover:bg-white/70 hover:text-[#255f85] active:scale-90" aria-label="Effacer le dernier chiffre"><Delete className="h-6 w-6" strokeWidth={1.5} /></Button>
+          className="h-14 w-full rounded-2xl p-0 text-hk-600 transition-all hover:bg-white/70 hover:text-hk-700 active:scale-90" aria-label="Effacer le dernier chiffre"><Delete className="h-6 w-6" strokeWidth={1.5} /></Button>
       </div>
     </div>
   );
